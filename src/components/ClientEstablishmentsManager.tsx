@@ -1,28 +1,52 @@
 "use client";
 
 import React, { useState } from "react";
-import { Building2, Plus, MapPin, Phone, Edit3, Trash2, Lock, Check, ArrowUpRight } from "lucide-react";
+import {
+  Building2,
+  Plus,
+  MapPin,
+  Phone,
+  Edit3,
+  Trash2,
+  Lock,
+  Check,
+  ArrowUpRight,
+  ShieldCheck,
+  Upload,
+  Mail,
+} from "lucide-react";
 import type { EstablishmentItem } from "./EstablishmentSelectorModal";
 
 interface Props {
   issuerId: number | string;
+  issuer?: any;
   establishments: EstablishmentItem[];
   activeEstablishmentId?: number | null;
   allowMultiEstablishment: boolean;
   onRefresh: () => Promise<void>;
   onSelectEstablishment: (est: EstablishmentItem) => void;
   onGoToPlans: () => void;
+  onGoToSignatureSettings?: () => void;
   getApiUrl: (endpoint: string) => string;
 }
 
+const REGIMENES_SRI = [
+  "REGIMEN GENERAL",
+  "CONTRIBUYENTE RÉGIMEN RIMPE",
+  "CONTRIBUYENTE NEGOCIO POPULAR - RÉGIMEN RIMPE",
+  "AGENTE DE RETENCIÓN",
+];
+
 export function ClientEstablishmentsManager({
   issuerId,
+  issuer,
   establishments,
   activeEstablishmentId,
   allowMultiEstablishment,
   onRefresh,
   onSelectEstablishment,
   onGoToPlans,
+  onGoToSignatureSettings,
   getApiUrl,
 }: Props) {
   const [showForm, setShowForm] = useState(false);
@@ -32,11 +56,18 @@ export function ClientEstablishmentsManager({
 
   const [form, setForm] = useState({
     codigo: "",
-    nombreComercial: "",
-    direccion: "",
-    telefono: "",
     puntoEmision: "001",
-    secuencialInicio: "000000001",
+    nombreComercial: "",
+    razonSocial: "",
+    direccion: "",
+    direccionMatriz: "",
+    email: "",
+    telefono: "",
+    obligadoContabilidad: false,
+    regimen: "REGIMEN GENERAL",
+    ambiente: 1,
+    startSecuencial: "000000001",
+    logo: "",
   });
 
   const openNew = () => {
@@ -45,11 +76,18 @@ export function ClientEstablishmentsManager({
     setEditingId(null);
     setForm({
       codigo: nextCode,
-      nombreComercial: "",
-      direccion: "",
-      telefono: "",
       puntoEmision: "001",
-      secuencialInicio: "000000001",
+      nombreComercial: "",
+      razonSocial: issuer?.razonSocial || "",
+      direccion: "",
+      direccionMatriz: issuer?.direccion || "",
+      email: issuer?.email || "",
+      telefono: issuer?.celular || "",
+      obligadoContabilidad: Boolean(issuer?.obligadoContabilidad),
+      regimen: issuer?.regimen || "REGIMEN GENERAL",
+      ambiente: issuer?.ambiente ?? 1,
+      startSecuencial: "000000001",
+      logo: "",
     });
     setMessage(null);
     setShowForm(true);
@@ -59,14 +97,37 @@ export function ClientEstablishmentsManager({
     setEditingId(est.id);
     setForm({
       codigo: est.codigo,
+      puntoEmision: est.puntoEmision || est.emissionPoints?.[0]?.puntoEmision || "001",
       nombreComercial: est.nombreComercial,
+      razonSocial: est.razonSocial || issuer?.razonSocial || "",
       direccion: est.direccion,
+      direccionMatriz: est.direccionMatriz || issuer?.direccion || "",
+      email: est.email || issuer?.email || "",
       telefono: est.telefono || "",
-      puntoEmision: est.emissionPoints?.[0]?.puntoEmision || "001",
-      secuencialInicio: est.emissionPoints?.[0]?.secuencialInicio || "000000001",
+      obligadoContabilidad: Boolean(est.obligadoContabilidad ?? issuer?.obligadoContabilidad),
+      regimen: est.regimen || issuer?.regimen || "REGIMEN GENERAL",
+      ambiente: est.ambiente ?? issuer?.ambiente ?? 1,
+      startSecuencial: est.startSecuencial || est.emissionPoints?.[0]?.secuencialInicio || "000000001",
+      logo: est.logo || "",
     });
     setMessage(null);
     setShowForm(true);
+  };
+
+  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      setMessage({ type: "err", text: "El logo no debe superar los 2 MB." });
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setForm((prev) => ({ ...prev, logo: reader.result as string }));
+      }
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -91,8 +152,8 @@ export function ClientEstablishmentsManager({
       setMessage({
         type: "ok",
         text: editingId
-          ? "Establecimiento actualizado correctamente."
-          : "Establecimiento creado y listo para facturar.",
+          ? "Configuración completa del establecimiento actualizada."
+          : "Establecimiento creado con su configuración completa y listo para facturar.",
       });
       await onRefresh();
     } catch {
@@ -121,8 +182,11 @@ export function ClientEstablishmentsManager({
     }
   };
 
+  const hasSignature = Boolean(issuer?.firmaElectronica);
+
   return (
     <div className="bg-white rounded-2xl border border-zinc-200 p-6 space-y-5">
+      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-100 pb-4">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg bg-zinc-100 border border-zinc-200 text-zinc-800 flex items-center justify-center">
@@ -130,10 +194,10 @@ export function ClientEstablishmentsManager({
           </div>
           <div>
             <h3 className="font-semibold text-zinc-950 text-base tracking-tight">
-              Establecimientos y Sucursales
+              Establecimientos y Configuración Tributaria por Sucursal
             </h3>
             <p className="text-xs text-zinc-500">
-              Administra cada establecimiento SRI con su propia dirección tributaria y puntos de emisión.
+              Cada establecimiento tiene su propia configuración completa de emisor (logo, régimen, ambiente, dirección y secuencial).
             </p>
           </div>
         </div>
@@ -156,6 +220,31 @@ export function ClientEstablishmentsManager({
             <Lock className="w-3.5 h-3.5 text-zinc-500" />
             Habilitar múltiples establecimientos
             <ArrowUpRight className="w-3.5 h-3.5 text-zinc-400" />
+          </button>
+        )}
+      </div>
+
+      {/* Banner de RUC único y Firma Electrónica compartida */}
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-zinc-50 border border-zinc-200 rounded-xl px-4 py-3 text-xs">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-zinc-700">
+          <span className="inline-flex items-center gap-1.5 font-medium text-zinc-900">
+            <ShieldCheck className="w-4 h-4 text-emerald-600" />
+            RUC Único: <strong className="font-mono tabular-nums">{issuer?.ruc || "---"}</strong>
+          </span>
+          <span className="text-zinc-500">
+            Firma Electrónica (.p12) compartida para todos los establecimientos:{" "}
+            <strong className={hasSignature ? "text-emerald-700" : "text-amber-700"}>
+              {hasSignature ? "Cargada y activa" : "Pendiente de subir"}
+            </strong>
+          </span>
+        </div>
+        {onGoToSignatureSettings && (
+          <button
+            type="button"
+            onClick={onGoToSignatureSettings}
+            className="text-xs font-medium text-zinc-900 underline underline-offset-4 hover:text-emerald-700 cursor-pointer"
+          >
+            {hasSignature ? "Actualizar firma .p12" : "Subir firma .p12"}
           </button>
         )}
       </div>
@@ -192,13 +281,20 @@ export function ClientEstablishmentsManager({
         </div>
       )}
 
+      {/* FORMULARIO COMPLETO DE CONFIGURACIÓN DE EMISOR POR ESTABLECIMIENTO */}
       {showForm && (
-        <form onSubmit={handleSubmit} className="bg-zinc-50 border border-zinc-200 rounded-xl p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <h4 className="font-semibold text-zinc-900 text-sm">
-              {editingId ? `Editar establecimiento ${form.codigo}` : "Registrar establecimiento"}
-            </h4>
+        <form onSubmit={handleSubmit} className="bg-zinc-50 border border-zinc-200 rounded-xl p-5 space-y-5">
+          <div className="flex items-center justify-between border-b border-zinc-200 pb-3">
+            <div>
+              <h4 className="font-semibold text-zinc-950 text-sm">
+                {editingId ? `Configuración completa — Establecimiento ${form.codigo}` : "Registrar nuevo establecimiento"}
+              </h4>
+              <p className="text-[11px] text-zinc-500 mt-0.5">
+                Comparte el RUC <span className="font-mono font-medium text-zinc-800">{issuer?.ruc}</span> y la firma electrónica principal (.p12).
+              </p>
+            </div>
           </div>
+
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
             <div>
               <label className="block text-xs font-medium text-zinc-700 mb-1.5">Código SRI (3 dígitos)</label>
@@ -213,19 +309,55 @@ export function ClientEstablishmentsManager({
                 className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white text-sm font-mono tabular-nums focus:outline-none focus:border-zinc-900 disabled:bg-zinc-100"
               />
             </div>
+            <div>
+              <label className="block text-xs font-medium text-zinc-700 mb-1.5">Punto de emisión por defecto</label>
+              <input
+                type="text"
+                maxLength={3}
+                required
+                value={form.puntoEmision}
+                onChange={(e) => setForm({ ...form, puntoEmision: e.target.value.replace(/\D/g, "") })}
+                placeholder="001"
+                className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white text-sm font-mono tabular-nums focus:outline-none focus:border-zinc-900"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-zinc-700 mb-1.5">Secuencial inicial</label>
+              <input
+                type="text"
+                maxLength={9}
+                required
+                value={form.startSecuencial}
+                onChange={(e) => setForm({ ...form, startSecuencial: e.target.value.replace(/\D/g, "") })}
+                placeholder="000000001"
+                className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white text-sm font-mono tabular-nums focus:outline-none focus:border-zinc-900"
+              />
+            </div>
+
             <div className="md:col-span-2">
-              <label className="block text-xs font-medium text-zinc-700 mb-1.5">Nombre comercial / Sucursal</label>
+              <label className="block text-xs font-medium text-zinc-700 mb-1.5">Nombre comercial / Marca de la sucursal</label>
               <input
                 type="text"
                 required
                 value={form.nombreComercial}
                 onChange={(e) => setForm({ ...form, nombreComercial: e.target.value })}
-                placeholder="Ej. Sucursal Norte"
+                placeholder="Ej. Sucursal Norte / Cafetería Centro"
                 className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white text-sm focus:outline-none focus:border-zinc-900"
               />
             </div>
+            <div>
+              <label className="block text-xs font-medium text-zinc-700 mb-1.5">Razón social (SRI)</label>
+              <input
+                type="text"
+                required
+                value={form.razonSocial}
+                onChange={(e) => setForm({ ...form, razonSocial: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white text-sm focus:outline-none focus:border-zinc-900"
+              />
+            </div>
+
             <div className="md:col-span-2">
-              <label className="block text-xs font-medium text-zinc-700 mb-1.5">Dirección del establecimiento (SRI)</label>
+              <label className="block text-xs font-medium text-zinc-700 mb-1.5">Dirección del establecimiento (XML / RIDE)</label>
               <input
                 type="text"
                 required
@@ -236,41 +368,107 @@ export function ClientEstablishmentsManager({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-zinc-700 mb-1.5">Teléfono</label>
+              <label className="block text-xs font-medium text-zinc-700 mb-1.5">Dirección matriz</label>
+              <input
+                type="text"
+                value={form.direccionMatriz}
+                onChange={(e) => setForm({ ...form, direccionMatriz: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white text-sm focus:outline-none focus:border-zinc-900"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-zinc-700 mb-1.5">Correo de notificaciones</label>
+              <input
+                type="email"
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white text-sm focus:outline-none focus:border-zinc-900"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-zinc-700 mb-1.5">Teléfono / WhatsApp</label>
               <input
                 type="text"
                 value={form.telefono}
                 onChange={(e) => setForm({ ...form, telefono: e.target.value })}
-                placeholder="0999999999"
-                className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white text-sm focus:outline-none focus:border-zinc-900"
+                className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white text-sm tabular-nums focus:outline-none focus:border-zinc-900"
               />
             </div>
-            {!editingId && (
-              <>
-                <div>
-                  <label className="block text-xs font-medium text-zinc-700 mb-1.5">Punto de emisión inicial</label>
-                  <input
-                    type="text"
-                    maxLength={3}
-                    value={form.puntoEmision}
-                    onChange={(e) => setForm({ ...form, puntoEmision: e.target.value.replace(/\D/g, "") })}
-                    className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white text-sm font-mono tabular-nums focus:outline-none focus:border-zinc-900"
-                  />
+            <div>
+              <label className="block text-xs font-medium text-zinc-700 mb-1.5">Ambiente SRI</label>
+              <select
+                value={form.ambiente}
+                onChange={(e) => setForm({ ...form, ambiente: parseInt(e.target.value, 10) })}
+                className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white text-sm focus:outline-none focus:border-zinc-900"
+              >
+                <option value={1}>1 - Pruebas (Certificación)</option>
+                <option value={2}>2 - Producción (Facturas reales)</option>
+              </select>
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="block text-xs font-medium text-zinc-700 mb-1.5">Régimen tributario</label>
+              <select
+                value={form.regimen}
+                onChange={(e) => setForm({ ...form, regimen: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white text-sm focus:outline-none focus:border-zinc-900"
+              >
+                {REGIMENES_SRI.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex items-end pb-1">
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-zinc-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.obligadoContabilidad}
+                  onChange={(e) => setForm({ ...form, obligadoContabilidad: e.target.checked })}
+                />
+                Obligado a llevar contabilidad
+              </label>
+            </div>
+
+            {/* Logo propio para el RIDE PDF de este establecimiento */}
+            <div className="md:col-span-3 pt-2 border-t border-zinc-200 flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5">
+                <div className="w-14 h-14 rounded-xl border border-zinc-200 bg-white flex items-center justify-center overflow-hidden p-1.5 shrink-0">
+                  {form.logo ? (
+                    <img src={form.logo} alt="Logo sucursal" className="w-full h-full object-contain" />
+                  ) : (
+                    <Building2 className="w-5 h-5 text-zinc-300" />
+                  )}
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-zinc-700 mb-1.5">Secuencial inicial</label>
-                  <input
-                    type="text"
-                    maxLength={9}
-                    value={form.secuencialInicio}
-                    onChange={(e) => setForm({ ...form, secuencialInicio: e.target.value.replace(/\D/g, "") })}
-                    className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white text-sm font-mono tabular-nums focus:outline-none focus:border-zinc-900"
-                  />
+                  <p className="text-xs font-semibold text-zinc-900">Logo propio para RIDE PDF</p>
+                  <p className="text-[11px] text-zinc-500">
+                    Opcional. Si no subes uno, usará el logo del emisor principal.
+                  </p>
                 </div>
-              </>
-            )}
+              </div>
+              <div className="flex items-center gap-2">
+                <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-zinc-300 hover:bg-zinc-100 text-xs font-medium text-zinc-800 cursor-pointer transition">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Subir logo</span>
+                  <input type="file" accept="image/*" onChange={handleLogoUpload} className="hidden" />
+                </label>
+                {form.logo && (
+                  <button
+                    type="button"
+                    onClick={() => setForm((prev) => ({ ...prev, logo: "" }))}
+                    className="px-3 py-2 rounded-lg text-xs font-medium text-red-600 hover:bg-red-50 cursor-pointer"
+                  >
+                    Quitar
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
-          <div className="flex justify-end gap-2 pt-1">
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-zinc-200">
             <button
               type="button"
               onClick={() => setShowForm(false)}
@@ -281,14 +479,15 @@ export function ClientEstablishmentsManager({
             <button
               type="submit"
               disabled={saving}
-              className="px-4 py-2 text-xs font-medium bg-zinc-950 hover:bg-zinc-800 text-white rounded-lg transition disabled:opacity-50 cursor-pointer"
+              className="px-5 py-2 text-xs font-medium bg-zinc-950 hover:bg-zinc-800 text-white rounded-lg transition disabled:opacity-50 cursor-pointer"
             >
-              {saving ? "Guardando..." : "Guardar establecimiento"}
+              {saving ? "Guardando..." : "Guardar configuración"}
             </button>
           </div>
         </form>
       )}
 
+      {/* Tarjetas de Establecimientos */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
         {establishments.map((est) => {
           const isCurrent = activeEstablishmentId === est.id;
@@ -301,38 +500,63 @@ export function ClientEstablishmentsManager({
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-start gap-3 min-w-0">
-                  <span className="px-2 py-1 rounded-md bg-zinc-950 text-white font-mono text-xs font-semibold tabular-nums shrink-0">
-                    {est.codigo}
-                  </span>
+                  {est.logo ? (
+                    <div className="w-10 h-10 rounded-lg border border-zinc-200 bg-white overflow-hidden flex items-center justify-center p-1 shrink-0">
+                      <img src={est.logo} alt={est.nombreComercial} className="w-full h-full object-contain" />
+                    </div>
+                  ) : (
+                    <span className="px-2 py-1 rounded-md bg-zinc-950 text-white font-mono text-xs font-semibold tabular-nums shrink-0">
+                      {est.codigo}
+                    </span>
+                  )}
                   <div className="min-w-0">
-                    <h4 className="font-semibold text-zinc-950 text-sm flex items-center gap-2 flex-wrap">
+                    <h4 className="font-semibold text-zinc-950 text-sm flex items-center gap-1.5 flex-wrap">
+                      <span className="font-mono text-xs text-zinc-500">{est.codigo}</span>
                       <span className="truncate">{est.nombreComercial}</span>
                       {est.esPrincipal && (
                         <span className="text-[10px] bg-zinc-100 text-zinc-600 border border-zinc-200 px-1.5 py-0.5 rounded font-medium">
                           Matriz
                         </span>
                       )}
+                      <span
+                        className={`text-[10px] px-1.5 py-0.5 rounded font-medium border ${
+                          est.ambiente === 2
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : "bg-amber-50 text-amber-800 border-amber-200"
+                        }`}
+                      >
+                        {est.ambiente === 2 ? "Producción" : "Pruebas"}
+                      </span>
                     </h4>
                     <p className="text-xs text-zinc-500 flex items-center gap-1.5 mt-1">
                       <MapPin className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
                       <span className="truncate">{est.direccion}</span>
                     </p>
-                    {est.telefono && (
-                      <p className="text-[11px] text-zinc-400 flex items-center gap-1.5 mt-0.5 tabular-nums">
-                        <Phone className="w-3 h-3 shrink-0" />
-                        {est.telefono}
-                      </p>
-                    )}
+                    <div className="flex flex-wrap items-center gap-3 mt-1 text-[11px] text-zinc-400">
+                      {est.email && (
+                        <span className="inline-flex items-center gap-1 truncate">
+                          <Mail className="w-3 h-3 shrink-0" />
+                          {est.email}
+                        </span>
+                      )}
+                      {est.telefono && (
+                        <span className="inline-flex items-center gap-1 tabular-nums">
+                          <Phone className="w-3 h-3 shrink-0" />
+                          {est.telefono}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
                   <button
                     type="button"
                     onClick={() => openEdit(est)}
-                    className="p-1.5 text-zinc-400 hover:text-zinc-900 hover:bg-zinc-100 rounded-md transition cursor-pointer"
-                    title="Editar"
+                    className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-zinc-700 hover:text-zinc-950 hover:bg-zinc-100 rounded-md transition cursor-pointer"
+                    title="Configurar establecimiento"
                   >
                     <Edit3 className="w-3.5 h-3.5" />
+                    Configurar
                   </button>
                   {!est.esPrincipal && (
                     <button
@@ -349,7 +573,7 @@ export function ClientEstablishmentsManager({
 
               <div className="flex items-center justify-between mt-4 pt-3 border-t border-zinc-100">
                 <span className="text-[11px] text-zinc-500 tabular-nums">
-                  {est.emissionPoints?.length || 1} caja(s) · {est.invoiceCount ?? 0} facturas
+                  {est.regimen || "REGIMEN GENERAL"} · {est.emissionPoints?.length || 1} caja(s) · {est.invoiceCount ?? 0} facturas
                 </span>
                 {isCurrent ? (
                   <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">

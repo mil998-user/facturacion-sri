@@ -6,9 +6,20 @@ import { Building2, MapPin, Check, ArrowRight, Store, FileText, X } from "lucide
 export interface EstablishmentItem {
   id: number;
   codigo: string;
+  puntoEmision?: string;
   nombreComercial: string;
+  razonSocial?: string | null;
+  ruc?: string;
   direccion: string;
+  direccionMatriz?: string | null;
+  email?: string | null;
   telefono?: string | null;
+  obligadoContabilidad?: boolean | null;
+  regimen?: string | null;
+  ambiente?: number | null;
+  startSecuencial?: string;
+  logo?: string | null;
+  hasCustomLogo?: boolean;
   esPrincipal: boolean;
   activo: boolean;
   invoiceCount?: number;
@@ -49,7 +60,6 @@ export function EstablishmentSelectorModal({
   return (
     <div className="fixed inset-0 z-[90] flex items-center justify-center bg-zinc-950/60 backdrop-blur-[2px] p-4">
       <div className="bg-white rounded-2xl shadow-2xl border border-zinc-200 max-w-2xl w-full overflow-hidden">
-        {/* Header limpio estilo editorial */}
         <div className="px-6 py-5 border-b border-zinc-200 flex items-start justify-between gap-4">
           <div className="flex items-start gap-3.5">
             <div className="w-10 h-10 rounded-xl bg-zinc-950 text-white flex items-center justify-center shrink-0 mt-0.5">
@@ -63,7 +73,7 @@ export function EstablishmentSelectorModal({
                 Seleccionar establecimiento
               </h2>
               <p className="text-xs text-zinc-500 mt-1">
-                La dirección tributaria, los puntos de emisión y el secuencial SRI se configurarán para la sucursal elegida.
+                Se cargará la configuración completa (dirección, logo, ambiente SRI, régimen y secuencial) de la sucursal elegida.
               </p>
             </div>
           </div>
@@ -78,7 +88,6 @@ export function EstablishmentSelectorModal({
           )}
         </div>
 
-        {/* Lista de Establecimientos */}
         <div className="p-5 max-h-[65vh] overflow-y-auto space-y-2.5 bg-zinc-50/70">
           {activeList.map((est) => {
             const isSelected = activeEstablishmentId === est.id;
@@ -95,27 +104,41 @@ export function EstablishmentSelectorModal({
                 }`}
               >
                 <div className="flex items-start gap-3.5 min-w-0">
-                  <div
-                    className={`w-10 h-10 rounded-lg flex items-center justify-center font-mono text-xs font-semibold shrink-0 tabular-nums transition-colors ${
-                      isSelected
-                        ? "bg-zinc-950 text-white"
-                        : "bg-zinc-100 text-zinc-700 group-hover:bg-zinc-900 group-hover:text-white"
-                    }`}
-                  >
-                    {est.codigo}
-                  </div>
+                  {est.logo ? (
+                    <div className="w-11 h-11 rounded-lg border border-zinc-200 bg-white overflow-hidden flex items-center justify-center shrink-0 p-1">
+                      <img src={est.logo} alt={est.nombreComercial} className="w-full h-full object-contain" />
+                    </div>
+                  ) : (
+                    <div
+                      className={`w-11 h-11 rounded-lg flex items-center justify-center font-mono text-xs font-semibold shrink-0 tabular-nums transition-colors ${
+                        isSelected
+                          ? "bg-zinc-950 text-white"
+                          : "bg-zinc-100 text-zinc-700 group-hover:bg-zinc-900 group-hover:text-white"
+                      }`}
+                    >
+                      {est.codigo}
+                    </div>
+                  )}
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="font-semibold text-zinc-950 text-sm truncate">
-                        {est.nombreComercial}
-                      </h3>
+                      <span className="font-mono text-[11px] font-semibold text-zinc-500">{est.codigo}</span>
+                      <h3 className="font-semibold text-zinc-950 text-sm truncate">{est.nombreComercial}</h3>
                       {est.esPrincipal && (
                         <span className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-zinc-100 text-zinc-700 border border-zinc-200">
                           Matriz
                         </span>
                       )}
+                      <span
+                        className={`text-[10px] font-medium px-2 py-0.5 rounded-md border ${
+                          est.ambiente === 2
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : "bg-amber-50 text-amber-800 border-amber-200"
+                        }`}
+                      >
+                        {est.ambiente === 2 ? "Producción" : "Pruebas"}
+                      </span>
                       {isSelected && (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-md bg-zinc-950 text-white">
                           <Check className="w-3 h-3" /> Activo
                         </span>
                       )}

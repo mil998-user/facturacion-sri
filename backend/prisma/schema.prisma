@@ -213,19 +213,28 @@ model EmissionPoint {
 }
 
 model Establishment {
-  id              Int             @id @default(autoincrement())
-  codigo          String
-  nombreComercial String
-  direccion       String          @db.Text
-  telefono        String?
-  esPrincipal     Boolean         @default(false)
-  activo          Boolean         @default(true)
-  createdAt       DateTime        @default(now())
-  updatedAt       DateTime        @updatedAt
+  id                   Int             @id @default(autoincrement())
+  codigo               String
+  puntoEmision         String          @default("001")
+  nombreComercial      String
+  razonSocial          String?
+  direccion            String          @db.Text
+  direccionMatriz      String?         @db.Text
+  email                String?
+  telefono             String?
+  obligadoContabilidad Boolean?
+  regimen              String?
+  ambiente             Int?
+  startSecuencial      String          @default("000000001")
+  logo                 String?         @db.Text
+  esPrincipal          Boolean         @default(false)
+  activo               Boolean         @default(true)
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
 
-  issuerId        Int
-  issuer          Issuer          @relation(fields: [issuerId], references: [id], onDelete: Cascade)
-  emissionPoints  EmissionPoint[]
+  issuerId             Int
+  issuer               Issuer          @relation(fields: [issuerId], references: [id], onDelete: Cascade)
+  emissionPoints       EmissionPoint[]
 
   @@unique([issuerId, codigo])
 }

@@ -214,19 +214,28 @@ model EmissionPoint {
 }
 
 model Establishment {
-  id              Int             @id @default(autoincrement())
-  codigo          String          // 3 dígitos SRI: "001", "002", "003"
-  nombreComercial String          // Ej: "Matriz Loja", "Sucursal Norte"
-  direccion       String          @db.Text // Dirección específica para XML/RIDE SRI
-  telefono        String?
-  esPrincipal     Boolean         @default(false)
-  activo          Boolean         @default(true)
-  createdAt       DateTime        @default(now())
-  updatedAt       DateTime        @updatedAt
+  id                   Int             @id @default(autoincrement())
+  codigo               String          // 3 dígitos SRI: "001", "002", "003"
+  puntoEmision         String          @default("001")
+  nombreComercial      String          // Ej: "Matriz Loja", "Sucursal Norte"
+  razonSocial          String?         // Opcional (hereda del emisor si está vacío)
+  direccion            String          @db.Text // Dirección específica para XML/RIDE SRI
+  direccionMatriz      String?         @db.Text // Dirección matriz opcional (hereda del emisor)
+  email                String?         // Correo propio del establecimiento
+  telefono             String?
+  obligadoContabilidad Boolean?        // null = hereda del emisor
+  regimen              String?         // null = hereda del emisor
+  ambiente             Int?            // 1 = Pruebas, 2 = Producción (null = hereda)
+  startSecuencial      String          @default("000000001")
+  logo                 String?         @db.Text // Logo propio del establecimiento en Base64 para RIDE PDF
+  esPrincipal          Boolean         @default(false)
+  activo               Boolean         @default(true)
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
 
-  issuerId        Int
-  issuer          Issuer          @relation(fields: [issuerId], references: [id], onDelete: Cascade)
-  emissionPoints  EmissionPoint[]
+  issuerId             Int
+  issuer               Issuer          @relation(fields: [issuerId], references: [id], onDelete: Cascade)
+  emissionPoints       EmissionPoint[]
 
   @@unique([issuerId, codigo])
 }

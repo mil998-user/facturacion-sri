@@ -6309,15 +6309,18 @@ export default function Home() {
             <div className="space-y-6">
               <ClientEstablishmentsManager
                 issuerId={issuer.id}
+                issuer={issuer}
                 establishments={establishments}
                 activeEstablishmentId={activeEstablishment?.id}
                 allowMultiEstablishment={allowMultiEstablishment}
                 onRefresh={async () => {
                   await fetchEstablishments(false);
                   await fetchEmissionPoints();
+                  await fetchIssuer();
                 }}
                 onSelectEstablishment={handleSelectEstablishment}
                 onGoToPlans={() => setActiveTab("plans_signature")}
+                onGoToSignatureSettings={() => setActiveTab("settings")}
                 getApiUrl={getApiUrl}
               />
               <EmissionPointsTab

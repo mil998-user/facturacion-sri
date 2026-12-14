@@ -518,16 +518,24 @@ export async function POST(request: Request) {
       },
     });
 
-    // Buscar datos específicos del Establecimiento activo (dirección y nombre comercial para SRI)
+    // Buscar configuración completa del Establecimiento activo (bajo el mismo RUC y Firma Electrónica del Emisor)
     const activeEstablishmentObj = await db.establishment.findFirst({
       where: { issuerId: issuer.id, codigo: activeEstablecimiento },
     });
+    const effectiveRazonSocial = activeEstablishmentObj?.razonSocial || issuer.razonSocial;
+    const effectiveNombreComercial = activeEstablishmentObj?.nombreComercial || issuer.nombreEmpresa;
+    const effectiveDirMatriz = activeEstablishmentObj?.direccionMatriz || issuer.direccion;
     const direccionEstablecimientoFinal = activeEstablishmentObj?.direccion || issuer.direccion;
+    const effectiveObligado = activeEstablishmentObj?.obligadoContabilidad ?? issuer.obligadoContabilidad;
+    const effectiveRegimen = activeEstablishmentObj?.regimen || issuer.regimen;
+    const effectiveAmbiente = activeEstablishmentObj?.ambiente ?? issuer.ambiente;
+    const effectiveLogo = activeEstablishmentObj?.logo || issuer.logo;
+    const effectiveEmail = activeEstablishmentObj?.email || issuer.email;
 
     // 8. Generar el XML de la factura y su Clave de Acceso
     const xmlGenResult = generateInvoiceXml({
       secuencial,
-      ambiente: issuer.ambiente,
+      ambiente: effectiveAmbiente,
       establecimiento: activeEstablecimiento,
       puntoEmision: activePuntoEmision,
       fechaEmision: invoice.fechaEmision,
@@ -535,12 +543,12 @@ export async function POST(request: Request) {
       pagos: pagos || undefined,
       emisor: {
         ruc: issuer.ruc,
-        razonSocial: issuer.razonSocial,
-        nombreComercial: activeEstablishmentObj?.nombreComercial || issuer.nombreEmpresa,
-        direccionMatriz: issuer.direccion,
+        razonSocial: effectiveRazonSocial,
+        nombreComercial: effectiveNombreComercial,
+        direccionMatriz: effectiveDirMatriz,
         direccionEstablecimiento: direccionEstablecimientoFinal,
-        obligadoContabilidad: issuer.obligadoContabilidad,
-        regimen: issuer.regimen,
+        obligadoContabilidad: effectiveObligado,
+        regimen: effectiveRegimen,
       },
       comprador: {
         nombres: clientObj.nombres,
@@ -711,13 +719,13 @@ export async function POST(request: Request) {
       total,
       emisor: {
         ruc: issuer.ruc,
-        razonSocial: issuer.razonSocial,
-        nombreComercial: activeEstablishmentObj?.nombreComercial || issuer.nombreEmpresa,
-        direccionMatriz: issuer.direccion,
+        razonSocial: effectiveRazonSocial,
+        nombreComercial: effectiveNombreComercial,
+        direccionMatriz: effectiveDirMatriz,
         direccionEstablecimiento: direccionEstablecimientoFinal,
-        obligadoContabilidad: issuer.obligadoContabilidad,
-        regimen: issuer.regimen,
-        logo: issuer.logo, // Pasar el logo para el PDF
+        obligadoContabilidad: effectiveObligado,
+        regimen: effectiveRegimen,
+        logo: effectiveLogo, // Logo propio del establecimiento o del emisor
       },
       comprador: {
         nombres: clientObj.nombres,
@@ -786,13 +794,13 @@ export async function POST(request: Request) {
     // 12. Enviar Factura por Correo Electrónico (Segundo plano no bloqueante para respuesta instantánea en POS)
     sendInvoiceEmail({
       to: clientObj.mail,
-      issuerEmail: issuer.email,
+      issuerEmail: effectiveEmail,
       ruc: issuer.ruc,
       claveAcceso: claveAcceso,
       invoiceNumber: `${activeEstablecimiento}-${activePuntoEmision}-${secuencial}`,
       xmlContent: xmlAutorizadoStr,
       pdfBuffer: pdfBuffer,
-      businessName: issuer.nombreEmpresa || issuer.razonSocial,
+      businessName: effectiveNombreComercial || effectiveRazonSocial,
       customerName: clientObj.nombres,
     }).catch((emailErr) => {
       console.warn("Fallo al enviar correo de la factura en segundo plano:", emailErr);
