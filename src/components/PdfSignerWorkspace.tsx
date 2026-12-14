@@ -16,6 +16,8 @@ import {
   X,
   QrCode,
   FileKey2,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 
 interface Placement {
@@ -53,6 +55,7 @@ export function PdfSignerWorkspace({ issuer, getApiUrl }: Props) {
   const [useAccountP12, setUseAccountP12] = useState<boolean>(hasAccountP12);
   const [customP12, setCustomP12] = useState<File | null>(null);
   const [customP12Password, setCustomP12Password] = useState("");
+  const [showP12Password, setShowP12Password] = useState(false);
 
   const [signing, setSigning] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
@@ -709,13 +712,23 @@ export function PdfSignerWorkspace({ issuer, getApiUrl }: Props) {
                       onChange={(e) => setCustomP12(e.target.files?.[0] || null)}
                       className="w-full text-xs text-zinc-600"
                     />
-                    <input
-                      type="password"
-                      value={customP12Password}
-                      onChange={(e) => setCustomP12Password(e.target.value)}
-                      placeholder="Contraseña del archivo .p12"
-                      className="w-full px-3 py-2 rounded-lg border border-zinc-300 text-xs focus:outline-none focus:border-zinc-950"
-                    />
+                    <div className="relative">
+                      <input
+                        type={showP12Password ? "text" : "password"}
+                        value={customP12Password}
+                        onChange={(e) => setCustomP12Password(e.target.value)}
+                        placeholder="Contraseña del archivo .p12"
+                        className="w-full px-3 py-2 pr-9 rounded-lg border border-zinc-300 text-xs focus:outline-none focus:border-zinc-950"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowP12Password((prev) => !prev)}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 cursor-pointer"
+                        title={showP12Password ? "Ocultar contraseña" : "Mostrar contraseña"}
+                      >
+                        {showP12Password ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
