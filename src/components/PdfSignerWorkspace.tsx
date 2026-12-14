@@ -42,6 +42,9 @@ export function PdfSignerWorkspace({ issuer, getApiUrl }: Props) {
   const [mode, setMode] = useState<"single" | "multiple">("single");
   const [stampSize, setStampSize] = useState<"sm" | "md" | "lg">("md");
   const [placements, setPlacements] = useState<Placement[]>([]);
+  const [hoverPos, setHoverPos] = useState<{ xPct: number; yPct: number } | null>(null);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const draggedRef = useRef<boolean>(false);
 
   const [reason, setReason] = useState("Firmado electrónicamente");
   const [location, setLocation] = useState("Ecuador");
@@ -131,18 +134,53 @@ export function PdfSignerWorkspace({ issuer, getApiUrl }: Props) {
     };
   }, [pdfDocProxy, currentPage, scale]);
 
+  const getNormalizedCoords = (clientX: number, clientY: number) => {
+    if (!overlayRef.current) return null;
+    const rect = overlayRef.current.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return null;
+    return {
+      xPct: Math.max(0.05, Math.min(0.95, (clientX - rect.left) / rect.width)),
+      yPct: Math.max(0.03, Math.min(0.97, (clientY - rect.top) / rect.height)),
+    };
+  };
+
+  // Seguir al mouse para vista previa exacta (ghost) o arrastrar firma colocada
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const coords = getNormalizedCoords(e.clientX, e.clientY);
+    if (!coords) return;
+
+    if (draggingId) {
+      draggedRef.current = true;
+      setPlacements((prev) =>
+        prev.map((p) => (p.id === draggingId ? { ...p, xPct: coords.xPct, yPct: coords.yPct } : p))
+      );
+      setHoverPos(null);
+      return;
+    }
+
+    setHoverPos(coords);
+  };
+
+  const handlePointerUp = () => {
+    if (draggingId) {
+      setDraggingId(null);
+      setTimeout(() => {
+        draggedRef.current = false;
+      }, 60);
+    }
+  };
+
   // Colocar firma haciendo clic directo sobre la hoja (soporta desde el borde superior hasta el borde inferior)
   const handleCanvasClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!overlayRef.current) return;
-    const rect = overlayRef.current.getBoundingClientRect();
-    const xPct = Math.max(0.05, Math.min(0.95, (e.clientX - rect.left) / rect.width));
-    const yPct = Math.max(0.03, Math.min(0.97, (e.clientY - rect.top) / rect.height));
+    if (draggedRef.current) return;
+    const coords = getNormalizedCoords(e.clientX, e.clientY);
+    if (!coords) return;
 
     const newStamp: Placement = {
       id: `sig-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       page: currentPage,
-      xPct,
-      yPct,
+      xPct: coords.xPct,
+      yPct: coords.yPct,
       size: stampSize,
     };
 
@@ -422,12 +460,20 @@ export function PdfSignerWorkspace({ issuer, getApiUrl }: Props) {
               </span>
             </div>
 
-            {/* Lienzo del PDF con overlay exacto 1:1 (permite bajar y firmar hasta el final de la hoja) */}
+            {/* Lienzo del PDF con overlay exacto 1:1 (vista previa siguiendo el mouse + arrastrar firmas) */}
             <div className="p-6 bg-zinc-100 overflow-auto max-h-[80vh]">
               <div
                 ref={overlayRef}
                 onClick={handleCanvasClick}
-                className="relative w-fit h-fit mx-auto shadow-lg bg-white cursor-crosshair select-none"
+                onPointerMove={handlePointerMove}
+                onPointerUp={handlePointerUp}
+                onPointerLeave={() => {
+                  setHoverPos(null);
+                  setDraggingId(null);
+                }}
+                className={`relative w-fit h-fit mx-auto shadow-lg bg-white select-none ${
+                  draggingId ? "cursor-grabbing" : "cursor-crosshair"
+                }`}
               >
                 <canvas ref={canvasRef} className="block" />
 
@@ -437,19 +483,52 @@ export function PdfSignerWorkspace({ issuer, getApiUrl }: Props) {
                   </div>
                 )}
 
-                {/* Sellos visuales colocados en esta hoja */}
+                {/* VISTA PREVIA FANTASMA SIGUIENDO AL MOUSE */}
+                {hoverPos && !draggingId && !renderingPage && (
+                  <div
+                    style={{
+                      left: `${hoverPos.xPct * 100}%`,
+                      top: `${hoverPos.yPct * 100}%`,
+                      transform: "translate(-50%, -50%)",
+                    }}
+                    className={`pointer-events-none absolute ${
+                      stampSize === "sm" ? "w-40" : stampSize === "lg" ? "w-60" : "w-48"
+                    } bg-emerald-50/85 border-2 border-dashed border-emerald-600 rounded-lg p-2 shadow-sm flex items-center gap-2 opacity-90`}
+                  >
+                    <div className="w-9 h-9 rounded bg-white border border-emerald-200 flex items-center justify-center shrink-0">
+                      <QrCode className="w-6 h-6 text-emerald-700" />
+                    </div>
+                    <div className="min-w-0 flex-1 leading-tight">
+                      <p className="text-[8px] text-emerald-700 font-medium">Clic para pegar firma aquí</p>
+                      <p className="text-[10px] font-bold text-zinc-950 truncate">{signerDisplayName}</p>
+                      <p className="text-[8px] text-emerald-700">Pág. {currentPage}</p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Sellos visuales colocados en esta hoja (arrastrables para ajuste fino) */}
                 {currentPageStamps.map((st, idx) => {
                   const widthClass = st.size === "sm" ? "w-40" : st.size === "lg" ? "w-60" : "w-48";
+                  const isBeingDragged = draggingId === st.id;
                   return (
                     <div
                       key={st.id}
                       onClick={(e) => e.stopPropagation()}
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        setDraggingId(st.id);
+                      }}
                       style={{
                         left: `${st.xPct * 100}%`,
                         top: `${st.yPct * 100}%`,
                         transform: "translate(-50%, -50%)",
                       }}
-                      className={`absolute ${widthClass} bg-white/95 border-2 border-zinc-950 rounded-lg p-2 shadow-md flex items-center gap-2 group`}
+                      className={`absolute ${widthClass} bg-white/95 border-2 rounded-lg p-2 shadow-md flex items-center gap-2 group ${
+                        isBeingDragged
+                          ? "border-emerald-600 ring-4 ring-emerald-500/20 cursor-grabbing z-20"
+                          : "border-zinc-950 cursor-grab hover:border-emerald-700 z-10"
+                      }`}
+                      title="Arrastra para mover esta firma"
                     >
                       <div className="w-9 h-9 rounded bg-zinc-100 border border-zinc-200 flex items-center justify-center shrink-0">
                         <QrCode className="w-6 h-6 text-zinc-900" />
@@ -458,11 +537,12 @@ export function PdfSignerWorkspace({ issuer, getApiUrl }: Props) {
                         <p className="text-[8px] text-zinc-500">Firmado electrónicamente por:</p>
                         <p className="text-[10px] font-bold text-zinc-950 truncate">{signerDisplayName}</p>
                         <p className="text-[8px] text-zinc-500 truncate">
-                          Firma #{idx + 1} · Pág. {st.page}
+                          Firma #{idx + 1} · Pág. {st.page} (arrastrar)
                         </p>
                       </div>
                       <button
                         type="button"
+                        onPointerDown={(e) => e.stopPropagation()}
                         onClick={(e) => removePlacement(st.id, e)}
                         className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-red-600 text-white flex items-center justify-center shadow cursor-pointer hover:bg-red-700"
                         title="Quitar esta firma"
