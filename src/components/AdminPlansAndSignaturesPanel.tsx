@@ -10,7 +10,6 @@ import {
   XCircle,
   Save,
   Package,
-  Sparkles,
   FileKey2,
 } from "lucide-react";
 import type { BillingPlanItem } from "./ClientPlansAndSignaturePanel";
@@ -33,7 +32,6 @@ export function AdminPlansAndSignaturesPanel({
   const [orders, setOrders] = useState<any[]>([]);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
-  // Form crear/editar plan
   const [showPlanForm, setShowPlanForm] = useState(false);
   const [editingPlanId, setEditingPlanId] = useState<number | null>(null);
   const [planForm, setPlanForm] = useState({
@@ -52,9 +50,8 @@ export function AdminPlansAndSignaturesPanel({
     sortOrder: "5",
   });
 
-  // Form precios de Firma Electrónica
   const [sigPrices, setSigPrices] = useState({
-    pricePerInvoice: String(systemConfig?.pricePerInvoice ?? 0.10),
+    pricePerInvoice: String(systemConfig?.pricePerInvoice ?? 0.1),
     signaturePriceNatural1Y: String(systemConfig?.signaturePriceNatural1Y ?? 25.0),
     signaturePriceNatural2Y: String(systemConfig?.signaturePriceNatural2Y ?? 40.0),
     signaturePriceNatural3Y: String(systemConfig?.signaturePriceNatural3Y ?? 55.0),
@@ -91,7 +88,7 @@ export function AdminPlansAndSignaturesPanel({
   useEffect(() => {
     if (systemConfig) {
       setSigPrices({
-        pricePerInvoice: String(systemConfig.pricePerInvoice ?? 0.10),
+        pricePerInvoice: String(systemConfig.pricePerInvoice ?? 0.1),
         signaturePriceNatural1Y: String(systemConfig.signaturePriceNatural1Y ?? 25.0),
         signaturePriceNatural2Y: String(systemConfig.signaturePriceNatural2Y ?? 40.0),
         signaturePriceNatural3Y: String(systemConfig.signaturePriceNatural3Y ?? 55.0),
@@ -115,8 +112,9 @@ export function AdminPlansAndSignaturesPanel({
       isUnlimited: false,
       durationDays: "365",
       allowMultiEstablishment: true,
-      features: "500 facturas electrónicas incluidas\nMúltiples establecimientos ilimitados\nSoporte técnico prioritario\nActualizaciones constantes SRI",
-      badge: "NUEVO",
+      features:
+        "500 facturas electrónicas incluidas\nMúltiples establecimientos ilimitados\nSoporte técnico prioritario\nActualizaciones constantes SRI",
+      badge: "Recomendado",
       highlighted: false,
       active: true,
       sortOrder: String(plans.length + 1),
@@ -161,7 +159,7 @@ export function AdminPlansAndSignaturesPanel({
         return;
       }
       setShowPlanForm(false);
-      setFeedback({ type: "ok", text: editingPlanId ? "Plan actualizado correctamente." : "Nuevo plan creado y publicado." });
+      setFeedback({ type: "ok", text: editingPlanId ? "Plan actualizado." : "Plan creado y publicado." });
       await loadAll();
     } catch {
       setFeedback({ type: "err", text: "Error de conexión." });
@@ -200,20 +198,23 @@ export function AdminPlansAndSignaturesPanel({
         setFeedback({ type: "err", text: data.error || "Error al guardar precios." });
         return;
       }
-      setFeedback({ type: "ok", text: "Precios de Firma Electrónica y cupo anual actualizados correctamente." });
+      setFeedback({ type: "ok", text: "Precios de firma electrónica y cupo anual actualizados." });
       await onRefreshSystemConfig();
     } catch {
       setFeedback({ type: "err", text: "Error de conexión." });
     }
   };
 
-  const handleSignatureAction = async (orderId: number, action: "approve-order" | "reject-order" | "deliver-signature") => {
+  const handleSignatureAction = async (
+    orderId: number,
+    action: "approve-order" | "reject-order" | "deliver-signature"
+  ) => {
     const confirmMsg =
       action === "approve-order"
-        ? "¿Aprobar esta compra de Firma Electrónica? Se activará INMEDIATAMENTE 1 año de facturación al cliente."
+        ? "¿Aprobar compra de Firma Electrónica? Se activará inmediatamente 1 año de facturación al cliente."
         : action === "deliver-signature"
-        ? "¿Marcar esta firma electrónica como ENTREGADA?"
-        : "¿Rechazar esta solicitud de firma electrónica?";
+        ? "¿Marcar esta firma electrónica como entregada?"
+        : "¿Rechazar esta solicitud?";
     if (!confirm(confirmMsg)) return;
 
     setFeedback(null);
@@ -227,48 +228,48 @@ export function AdminPlansAndSignaturesPanel({
       setFeedback({ type: "err", text: data.error || "Error al procesar solicitud." });
       return;
     }
-    setFeedback({ type: "ok", text: data.message || "Solicitud actualizada correctamente." });
+    setFeedback({ type: "ok", text: data.message || "Solicitud actualizada." });
     await loadAll();
   };
 
   const pendingOrdersCount = orders.filter((o) => o.estadoPago === "PENDIENTE").length;
 
   return (
-    <div className="bg-white rounded-3xl border border-slate-200 shadow-xs p-6 space-y-5">
-      {/* Sub-navegación */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-        <div className="flex flex-wrap gap-2">
+    <div className="max-w-6xl mx-auto bg-white rounded-2xl border border-zinc-200 p-6 space-y-6">
+      {/* Navegación interna estilo segmented control */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 pb-4">
+        <div className="inline-flex flex-wrap bg-zinc-100 p-1 rounded-xl gap-1">
           <button
             type="button"
             onClick={() => setSubTab("plans")}
-            className={`px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer ${
-              subTab === "plans" ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+            className={`px-3.5 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-2 transition cursor-pointer ${
+              subTab === "plans" ? "bg-white text-zinc-950 shadow-2xs" : "text-zinc-600 hover:text-zinc-900"
             }`}
           >
-            <Package className="w-4 h-4" />
-            Planes Comerciales ({plans.length})
+            <Package className="w-3.5 h-3.5" />
+            Planes comerciales ({plans.length})
           </button>
           <button
             type="button"
             onClick={() => setSubTab("signature-prices")}
-            className={`px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer ${
-              subTab === "signature-prices" ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+            className={`px-3.5 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-2 transition cursor-pointer ${
+              subTab === "signature-prices" ? "bg-white text-zinc-950 shadow-2xs" : "text-zinc-600 hover:text-zinc-900"
             }`}
           >
-            <FileKey2 className="w-4 h-4" />
-            Precios Firma Electrónica
+            <FileKey2 className="w-3.5 h-3.5" />
+            Precios de firma
           </button>
           <button
             type="button"
             onClick={() => setSubTab("signature-orders")}
-            className={`px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer ${
-              subTab === "signature-orders" ? "bg-indigo-600 text-white" : "bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+            className={`px-3.5 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-2 transition cursor-pointer ${
+              subTab === "signature-orders" ? "bg-white text-zinc-950 shadow-2xs" : "text-zinc-600 hover:text-zinc-900"
             }`}
           >
-            <ShieldCheck className="w-4 h-4" />
-            Solicitudes de Firma
+            <ShieldCheck className="w-3.5 h-3.5" />
+            Solicitudes de firma
             {pendingOrdersCount > 0 && (
-              <span className="bg-red-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full">
+              <span className="bg-zinc-950 text-white text-[10px] font-semibold px-1.5 py-0.5 rounded-full tabular-nums">
                 {pendingOrdersCount}
               </span>
             )}
@@ -279,17 +280,17 @@ export function AdminPlansAndSignaturesPanel({
           <button
             type="button"
             onClick={openNewPlan}
-            className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-xs transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 bg-zinc-950 hover:bg-zinc-800 text-white text-xs font-medium px-4 py-2.5 rounded-lg transition cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            Crear Nuevo Plan (500, Ilimitado, etc.)
+            Crear nuevo plan
           </button>
         )}
       </div>
 
       {feedback && (
         <div
-          className={`px-4 py-3 rounded-xl text-xs font-bold border ${
+          className={`px-4 py-3 rounded-xl text-xs font-medium border ${
             feedback.type === "ok"
               ? "bg-emerald-50 text-emerald-800 border-emerald-200"
               : "bg-red-50 text-red-700 border-red-200"
@@ -299,47 +300,43 @@ export function AdminPlansAndSignaturesPanel({
         </div>
       )}
 
-      {/* TAB 1: PLANES DINÁMICOS */}
+      {/* TAB 1: PLANES */}
       {subTab === "plans" && (
-        <div className="space-y-4">
+        <div className="space-y-5">
           {showPlanForm && (
-            <form onSubmit={handleSavePlan} className="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-4">
-              <h4 className="font-black text-slate-900 text-sm">
-                {editingPlanId ? "Editar Plan Comercial" : "Crear Nuevo Plan Comercial"}
+            <form onSubmit={handleSavePlan} className="bg-zinc-50 border border-zinc-200 rounded-xl p-5 space-y-4">
+              <h4 className="font-semibold text-zinc-950 text-sm">
+                {editingPlanId ? "Editar plan comercial" : "Nuevo plan comercial"}
               </h4>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Nombre del Plan</label>
+                  <label className="block text-xs font-medium text-zinc-700 mb-1.5">Nombre del plan</label>
                   <input
                     type="text"
                     required
                     value={planForm.name}
                     onChange={(e) => setPlanForm({ ...planForm, name: e.target.value })}
-                    placeholder="Ej. Plan 500 Facturas / Plan Ilimitado"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm"
+                    placeholder="Ej. Plan 500 Facturas"
+                    className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white text-sm focus:outline-none focus:border-zinc-900"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Modalidad</label>
+                  <label className="block text-xs font-medium text-zinc-700 mb-1.5">Modalidad</label>
                   <select
                     value={planForm.isUnlimited ? "UNLIMITED" : planForm.billingType}
                     onChange={(e) => {
                       const val = e.target.value;
-                      setPlanForm({
-                        ...planForm,
-                        billingType: val,
-                        isUnlimited: val === "UNLIMITED",
-                      });
+                      setPlanForm({ ...planForm, billingType: val, isUnlimited: val === "UNLIMITED" });
                     }}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm"
+                    className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white text-sm focus:outline-none focus:border-zinc-900"
                   >
-                    <option value="PACKAGE">Paquete por Cantidad de Facturas</option>
-                    <option value="UNLIMITED">Plan Ilimitado (por tiempo)</option>
-                    <option value="PAY_PER_INVOICE">Pago por Factura Individual</option>
+                    <option value="PACKAGE">Paquete por cantidad de facturas</option>
+                    <option value="UNLIMITED">Plan ilimitado (por vigencia)</option>
+                    <option value="PAY_PER_INVOICE">Pago por factura individual</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Precio (USD)</label>
+                  <label className="block text-xs font-medium text-zinc-700 mb-1.5">Precio (USD)</label>
                   <input
                     type="number"
                     step="0.01"
@@ -347,71 +344,70 @@ export function AdminPlansAndSignaturesPanel({
                     required
                     value={planForm.price}
                     onChange={(e) => setPlanForm({ ...planForm, price: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-bold"
+                    className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white text-sm font-medium tabular-nums focus:outline-none focus:border-zinc-900"
                   />
                 </div>
 
                 {!planForm.isUnlimited && planForm.billingType === "PACKAGE" && (
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Cantidad de Facturas</label>
+                    <label className="block text-xs font-medium text-zinc-700 mb-1.5">Cantidad de facturas</label>
                     <input
                       type="number"
                       min="1"
                       required
                       value={planForm.invoiceLimit}
                       onChange={(e) => setPlanForm({ ...planForm, invoiceLimit: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-bold"
+                      className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white text-sm font-medium tabular-nums focus:outline-none focus:border-zinc-900"
                     />
                   </div>
                 )}
 
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Vigencia (días)</label>
+                  <label className="block text-xs font-medium text-zinc-700 mb-1.5">Vigencia (días)</label>
                   <input
                     type="number"
                     min="0"
                     value={planForm.durationDays}
                     onChange={(e) => setPlanForm({ ...planForm, durationDays: e.target.value })}
-                    placeholder="365"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm"
+                    className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white text-sm tabular-nums focus:outline-none focus:border-zinc-900"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Etiqueta / Badge (Opcional)</label>
+                  <label className="block text-xs font-medium text-zinc-700 mb-1.5">Etiqueta (Opcional)</label>
                   <input
                     type="text"
                     value={planForm.badge}
                     onChange={(e) => setPlanForm({ ...planForm, badge: e.target.value })}
-                    placeholder="Ej. MÁS POPULAR, ILIMITADO"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm"
+                    placeholder="Ej. Más popular"
+                    className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white text-sm focus:outline-none focus:border-zinc-900"
                   />
                 </div>
                 <div className="md:col-span-3">
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Descripción corta</label>
+                  <label className="block text-xs font-medium text-zinc-700 mb-1.5">Descripción</label>
                   <input
                     type="text"
                     value={planForm.description}
                     onChange={(e) => setPlanForm({ ...planForm, description: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm"
+                    className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white text-sm focus:outline-none focus:border-zinc-900"
                   />
                 </div>
                 <div className="md:col-span-3">
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Beneficios (uno por línea)</label>
+                  <label className="block text-xs font-medium text-zinc-700 mb-1.5">Beneficios (uno por línea)</label>
                   <textarea
                     rows={4}
                     value={planForm.features}
                     onChange={(e) => setPlanForm({ ...planForm, features: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs"
+                    className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white text-xs focus:outline-none focus:border-zinc-900"
                   />
                 </div>
-                <div className="md:col-span-3 flex flex-wrap gap-5 text-xs font-bold text-slate-700">
+                <div className="md:col-span-3 flex flex-wrap gap-5 text-xs font-medium text-zinc-700">
                   <label className="inline-flex items-center gap-2 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={planForm.allowMultiEstablishment}
                       onChange={(e) => setPlanForm({ ...planForm, allowMultiEstablishment: e.target.checked })}
                     />
-                    Permitir múltiples establecimientos
+                    Múltiples establecimientos
                   </label>
                   <label className="inline-flex items-center gap-2 cursor-pointer">
                     <input
@@ -419,7 +415,7 @@ export function AdminPlansAndSignaturesPanel({
                       checked={planForm.highlighted}
                       onChange={(e) => setPlanForm({ ...planForm, highlighted: e.target.checked })}
                     />
-                    Destacar como recomendado
+                    Plan destacado
                   </label>
                   <label className="inline-flex items-center gap-2 cursor-pointer">
                     <input
@@ -427,7 +423,7 @@ export function AdminPlansAndSignaturesPanel({
                       checked={planForm.active}
                       onChange={(e) => setPlanForm({ ...planForm, active: e.target.checked })}
                     />
-                    Plan visible y activo
+                    Activo y visible
                   </label>
                 </div>
               </div>
@@ -435,15 +431,15 @@ export function AdminPlansAndSignaturesPanel({
                 <button
                   type="button"
                   onClick={() => setShowPlanForm(false)}
-                  className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-200 rounded-xl cursor-pointer"
+                  className="px-4 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-200/70 rounded-lg cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white rounded-xl shadow-xs cursor-pointer"
+                  className="px-4 py-2 text-xs font-medium bg-zinc-950 hover:bg-zinc-800 text-white rounded-lg cursor-pointer"
                 >
-                  Guardar Plan
+                  Guardar plan
                 </button>
               </div>
             </form>
@@ -451,24 +447,26 @@ export function AdminPlansAndSignaturesPanel({
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {plans.map((p) => (
-              <div key={p.id} className="rounded-2xl border border-slate-200 p-4 flex flex-col justify-between bg-white">
+              <div key={p.id} className="rounded-xl border border-zinc-200 p-4 flex flex-col justify-between bg-white">
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <h4 className="font-black text-slate-900 text-sm">{p.name}</h4>
-                      <span className="text-[10px] font-mono text-slate-400">{p.code}</span>
+                      <h4 className="font-semibold text-zinc-950 text-sm">{p.name}</h4>
+                      <span className="text-[10px] font-mono text-zinc-400">{p.code}</span>
                     </div>
                     <span
-                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                        p.active ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-500"
+                      className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${
+                        p.active
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                          : "bg-zinc-100 text-zinc-500 border-zinc-200"
                       }`}
                     >
-                      {p.active ? "ACTIVO" : "OCULTO"}
+                      {p.active ? "Activo" : "Oculto"}
                     </span>
                   </div>
-                  <p className="text-2xl font-black text-blue-700 mt-2">
+                  <p className="text-2xl font-semibold text-zinc-950 mt-3 tabular-nums">
                     ${p.price.toFixed(2)}{" "}
-                    <span className="text-xs font-semibold text-slate-500">
+                    <span className="text-xs font-normal text-zinc-500">
                       {p.billingType === "PAY_PER_INVOICE"
                         ? "/ factura"
                         : p.isUnlimited
@@ -476,15 +474,15 @@ export function AdminPlansAndSignaturesPanel({
                         : `/ ${p.invoiceLimit} facturas`}
                     </span>
                   </p>
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    {p.allowMultiEstablishment ? "🏢 Multi-Establecimiento" : "🏪 1 Establecimiento"}
+                  <p className="text-[11px] text-zinc-500 mt-1">
+                    {p.allowMultiEstablishment ? "Multi-establecimiento" : "1 establecimiento"}
                   </p>
                 </div>
-                <div className="flex justify-end gap-2 mt-4 pt-3 border-t border-slate-100">
+                <div className="flex justify-end gap-1.5 mt-4 pt-3 border-t border-zinc-100">
                   <button
                     type="button"
                     onClick={() => openEditPlan(p)}
-                    className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:bg-blue-50 px-3 py-1.5 rounded-lg cursor-pointer"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-zinc-700 hover:text-zinc-950 hover:bg-zinc-100 px-2.5 py-1.5 rounded-lg cursor-pointer"
                   >
                     <Edit3 className="w-3.5 h-3.5" /> Editar
                   </button>
@@ -492,7 +490,7 @@ export function AdminPlansAndSignaturesPanel({
                     <button
                       type="button"
                       onClick={() => handleDeletePlan(p)}
-                      className="inline-flex items-center gap-1 text-xs font-bold text-red-600 hover:bg-red-50 px-3 py-1.5 rounded-lg cursor-pointer"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-red-600 hover:bg-red-50 px-2.5 py-1.5 rounded-lg cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" /> Eliminar
                     </button>
@@ -504,161 +502,133 @@ export function AdminPlansAndSignaturesPanel({
         </div>
       )}
 
-      {/* TAB 2: PRECIOS DE FIRMA ELECTRÓNICA + CUPO ANUAL CONFIGURABLE */}
+      {/* TAB 2: PRECIOS DE FIRMA ELECTRÓNICA */}
       {subTab === "signature-prices" && (
         <form onSubmit={handleSaveSigPrices} className="space-y-5">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {/* Persona Natural */}
-            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
-              <h4 className="font-black text-slate-900 text-sm">👤 Firma Electrónica — Persona Natural</h4>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-4 space-y-3">
+              <h4 className="font-semibold text-zinc-900 text-sm">Persona Natural (USD)</h4>
               <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">1 Año ($)</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={sigPrices.signaturePriceNatural1Y}
-                    onChange={(e) => setSigPrices({ ...sigPrices, signaturePriceNatural1Y: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">2 Años ($)</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={sigPrices.signaturePriceNatural2Y}
-                    onChange={(e) => setSigPrices({ ...sigPrices, signaturePriceNatural2Y: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">3 Años ($)</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={sigPrices.signaturePriceNatural3Y}
-                    onChange={(e) => setSigPrices({ ...sigPrices, signaturePriceNatural3Y: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-bold"
-                  />
-                </div>
+                {[
+                  { label: "1 año", key: "signaturePriceNatural1Y" as const },
+                  { label: "2 años", key: "signaturePriceNatural2Y" as const },
+                  { label: "3 años", key: "signaturePriceNatural3Y" as const },
+                ].map((item) => (
+                  <div key={item.key}>
+                    <label className="block text-[11px] font-medium text-zinc-600 mb-1">{item.label}</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={sigPrices[item.key]}
+                      onChange={(e) => setSigPrices({ ...sigPrices, [item.key]: e.target.value })}
+                      className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white text-sm font-medium tabular-nums focus:outline-none focus:border-zinc-900"
+                    />
+                  </div>
+                ))}
               </div>
             </div>
 
-            {/* Persona Jurídica */}
-            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
-              <h4 className="font-black text-slate-900 text-sm">🏢 Firma Electrónica — Persona Jurídica</h4>
+            <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-4 space-y-3">
+              <h4 className="font-semibold text-zinc-900 text-sm">Persona Jurídica (USD)</h4>
               <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">1 Año ($)</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={sigPrices.signaturePriceJuridica1Y}
-                    onChange={(e) => setSigPrices({ ...sigPrices, signaturePriceJuridica1Y: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">2 Años ($)</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={sigPrices.signaturePriceJuridica2Y}
-                    onChange={(e) => setSigPrices({ ...sigPrices, signaturePriceJuridica2Y: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">3 Años ($)</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={sigPrices.signaturePriceJuridica3Y}
-                    onChange={(e) => setSigPrices({ ...sigPrices, signaturePriceJuridica3Y: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-bold"
-                  />
-                </div>
+                {[
+                  { label: "1 año", key: "signaturePriceJuridica1Y" as const },
+                  { label: "2 años", key: "signaturePriceJuridica2Y" as const },
+                  { label: "3 años", key: "signaturePriceJuridica3Y" as const },
+                ].map((item) => (
+                  <div key={item.key}>
+                    <label className="block text-[11px] font-medium text-zinc-600 mb-1">{item.label}</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={sigPrices[item.key]}
+                      onChange={(e) => setSigPrices({ ...sigPrices, [item.key]: e.target.value })}
+                      className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white text-sm font-medium tabular-nums focus:outline-none focus:border-zinc-900"
+                    />
+                  </div>
+                ))}
               </div>
             </div>
           </div>
 
-          {/* Beneficio de Facturación Incluido */}
-          <div className="bg-indigo-50/70 border border-indigo-200 rounded-2xl p-4 grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="bg-white border border-zinc-200 rounded-xl p-4 grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
-              <label className="block text-[11px] font-bold text-indigo-900 mb-1">Precio Base por Factura ($)</label>
+              <label className="block text-xs font-medium text-zinc-700 mb-1.5">Precio base por factura (USD)</label>
               <input
                 type="number"
                 step="0.01"
                 value={sigPrices.pricePerInvoice}
                 onChange={(e) => setSigPrices({ ...sigPrices, pricePerInvoice: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-indigo-300 bg-white text-sm font-bold"
+                className="w-full px-3 py-2 rounded-lg border border-zinc-300 text-sm font-medium tabular-nums focus:outline-none focus:border-zinc-900"
               />
             </div>
             <div>
-              <label className="block text-[11px] font-bold text-indigo-900 mb-1">Meses de Facturación Incluidos</label>
+              <label className="block text-xs font-medium text-zinc-700 mb-1.5">Meses de facturación incluidos</label>
               <input
                 type="number"
                 min="1"
                 value={sigPrices.signatureIncludedMonths}
                 onChange={(e) => setSigPrices({ ...sigPrices, signatureIncludedMonths: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-indigo-300 bg-white text-sm font-bold"
+                className="w-full px-3 py-2 rounded-lg border border-zinc-300 text-sm font-medium tabular-nums focus:outline-none focus:border-zinc-900"
               />
-              <p className="text-[10px] text-indigo-700 mt-1">12 meses = 1 año activado al aprobar la compra.</p>
+              <p className="text-[11px] text-zinc-500 mt-1">12 meses = 1 año activado al aprobar.</p>
             </div>
             <div>
-              <label className="block text-[11px] font-bold text-indigo-900 mb-1">Cupo de Facturas Incluido (0 = Ilimitado)</label>
+              <label className="block text-xs font-medium text-zinc-700 mb-1.5">Cupo de facturas incluido</label>
               <input
                 type="number"
                 min="0"
                 value={sigPrices.signatureIncludedInvoices}
                 onChange={(e) => setSigPrices({ ...sigPrices, signatureIncludedInvoices: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-indigo-300 bg-white text-sm font-bold"
+                className="w-full px-3 py-2 rounded-lg border border-zinc-300 text-sm font-medium tabular-nums focus:outline-none focus:border-zinc-900"
               />
-              <p className="text-[10px] text-indigo-700 mt-1">Ej. 200 o 500 facturas, o 0 para ilimitadas.</p>
+              <p className="text-[11px] text-zinc-500 mt-1">Usa 0 si deseas otorgar facturas ilimitadas.</p>
             </div>
           </div>
 
           <div className="flex justify-end">
             <button
               type="submit"
-              className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-6 py-3 rounded-xl shadow-md transition cursor-pointer"
+              className="inline-flex items-center gap-2 bg-zinc-950 hover:bg-zinc-800 text-white font-medium text-xs px-5 py-2.5 rounded-lg transition cursor-pointer"
             >
               <Save className="w-4 h-4" />
-              Guardar Precios y Cupos
+              Guardar configuración
             </button>
           </div>
         </form>
       )}
 
-      {/* TAB 3: SOLICITUDES DE COMPRA DE FIRMA ELECTRÓNICA */}
+      {/* TAB 3: SOLICITUDES DE FIRMA */}
       {subTab === "signature-orders" && (
-        <div className="space-y-3">
+        <div className="divide-y divide-zinc-200 border border-zinc-200 rounded-xl overflow-hidden">
           {orders.length === 0 ? (
-            <div className="text-center py-10 text-xs text-slate-500">
-              No hay solicitudes de compra de firma electrónica registradas aún.
+            <div className="text-center py-12 text-xs text-zinc-500">
+              No hay solicitudes de firma electrónica registradas.
             </div>
           ) : (
             orders.map((ord) => (
               <div
                 key={ord.id}
-                className="border border-slate-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4 bg-white"
+                className="p-4 flex flex-wrap items-center justify-between gap-4 bg-white hover:bg-zinc-50/60 transition"
               >
                 <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="font-black text-slate-900 text-sm">
-                      {ord.razonSocial} ({ord.ruc})
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-zinc-950 text-sm">
+                      {ord.razonSocial}
                     </span>
-                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800">
-                      Firma {ord.tipoPersona} • {ord.vigenciaAnios} {ord.vigenciaAnios === 1 ? "Año" : "Años"}
+                    <span className="font-mono text-xs text-zinc-500">{ord.ruc}</span>
+                    <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-zinc-100 text-zinc-700 border border-zinc-200">
+                      {ord.tipoPersona} · {ord.vigenciaAnios} {ord.vigenciaAnios === 1 ? "año" : "años"}
                     </span>
-                    <span className="text-sm font-black text-emerald-700">${ord.monto.toFixed(2)}</span>
+                    <span className="text-sm font-semibold text-emerald-700 tabular-nums">
+                      ${ord.monto.toFixed(2)}
+                    </span>
                   </div>
-                  <p className="text-xs text-slate-600">
-                    Solicitante: <strong>{ord.nombreSolicitante}</strong> (CI: {ord.cedulaSolicitante}) • {ord.celular} • {ord.email}
+                  <p className="text-xs text-zinc-600">
+                    {ord.nombreSolicitante} (CI {ord.cedulaSolicitante}) · {ord.celular} · {ord.email}
                   </p>
-                  <p className="text-xs text-slate-500">
-                    Banco: <strong>{ord.bancoDestino}</strong> • Ref: <strong className="font-mono">{ord.referenciaPago}</strong> •{" "}
+                  <p className="text-[11px] text-zinc-500 tabular-nums">
+                    {ord.bancoDestino} · Ref. <strong className="font-mono text-zinc-800">{ord.referenciaPago}</strong> ·{" "}
                     {new Date(ord.fechaSolicitud).toLocaleString()}
                   </p>
                 </div>
@@ -669,37 +639,37 @@ export function AdminPlansAndSignaturesPanel({
                       <button
                         type="button"
                         onClick={() => handleSignatureAction(ord.id, "approve-order")}
-                        className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2 rounded-xl shadow-xs cursor-pointer"
+                        className="inline-flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-medium px-3.5 py-2 rounded-lg transition cursor-pointer"
                       >
-                        <Sparkles className="w-4 h-4" />
-                        Aprobar y Activar 1 Año
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        Aprobar y activar 1 año
                       </button>
                       <button
                         type="button"
                         onClick={() => handleSignatureAction(ord.id, "reject-order")}
-                        className="inline-flex items-center gap-1 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold px-3 py-2 rounded-xl cursor-pointer"
+                        className="inline-flex items-center gap-1 bg-white hover:bg-red-50 text-red-600 border border-zinc-200 text-xs font-medium px-3 py-2 rounded-lg transition cursor-pointer"
                       >
-                        <XCircle className="w-4 h-4" />
+                        <XCircle className="w-3.5 h-3.5" />
                         Rechazar
                       </button>
                     </>
                   ) : ord.estadoPago === "APROBADO" ? (
                     <div className="flex items-center gap-2">
-                      <span className="inline-flex items-center gap-1 bg-emerald-100 text-emerald-800 text-xs font-bold px-3 py-1.5 rounded-xl">
-                        <CheckCircle2 className="w-4 h-4" /> Facturación Activa
+                      <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-medium px-3 py-1.5 rounded-lg">
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Facturación activa
                       </span>
                       {ord.estadoFirma !== "ENTREGADA" && (
                         <button
                           type="button"
                           onClick={() => handleSignatureAction(ord.id, "deliver-signature")}
-                          className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer"
+                          className="bg-zinc-950 hover:bg-zinc-800 text-white text-xs font-medium px-3 py-1.5 rounded-lg cursor-pointer"
                         >
-                          Marcar Firma Entregada
+                          Marcar entregada
                         </button>
                       )}
                     </div>
                   ) : (
-                    <span className="bg-red-100 text-red-700 text-xs font-bold px-3 py-1.5 rounded-xl">
+                    <span className="bg-red-50 text-red-700 border border-red-200 text-xs font-medium px-3 py-1.5 rounded-lg">
                       Rechazada
                     </span>
                   )}

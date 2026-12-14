@@ -3465,25 +3465,25 @@ export default function Home() {
                   <>
                     <button
                       onClick={() => { setActiveTab("emission_points"); setIsMobileSidebarOpen(false); fetchEmissionPoints(); fetchEstablishments(false); }}
-                      className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 ${
+                      className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-[13px] font-medium transition-colors ${
                         activeTab === "emission_points"
-                          ? "bg-violet-600 text-white shadow-lg shadow-violet-600/10"
-                          : "text-slate-500 hover:bg-[#e8ebf7]/40 hover:text-slate-800"
+                          ? "bg-zinc-900 text-white shadow-xs"
+                          : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950"
                       }`}
                     >
-                      <Store className="h-4.5 w-4.5" />
+                      <Store className="h-4 w-4" />
                       <span>Establecimientos y Cajas</span>
                     </button>
 
                     <button
                       onClick={() => { setActiveTab("plans_signature"); setIsMobileSidebarOpen(false); }}
-                      className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 ${
+                      className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-[13px] font-medium transition-colors ${
                         activeTab === "plans_signature"
-                          ? "bg-violet-600 text-white shadow-lg shadow-violet-600/10"
-                          : "text-indigo-600 bg-indigo-50/70 hover:bg-indigo-100/80"
+                          ? "bg-zinc-900 text-white shadow-xs"
+                          : "text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950"
                       }`}
                     >
-                      <ShieldCheck className="h-4.5 w-4.5" />
+                      <ShieldCheck className="h-4 w-4 text-emerald-600" />
                       <span>Planes y Firma Electrónica</span>
                     </button>
 
@@ -3557,13 +3557,13 @@ export default function Home() {
 
                 <button
                   onClick={() => { setActiveTab("admin_plans"); setIsMobileSidebarOpen(false); }}
-                  className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 ${
+                  className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-[13px] font-medium transition-colors ${
                     activeTab === "admin_plans"
-                      ? "bg-violet-600 text-white shadow-lg shadow-violet-600/10"
-                      : "text-indigo-600 bg-indigo-50/70 hover:bg-indigo-100/80"
+                      ? "bg-zinc-900 text-white shadow-xs"
+                      : "text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950"
                   }`}
                 >
-                  <Sparkles className="h-4.5 w-4.5" />
+                  <CreditCard className="h-4 w-4 text-emerald-600" />
                   <span>Planes y Firmas</span>
                 </button>
 
@@ -3727,14 +3727,17 @@ export default function Home() {
                   <button
                     type="button"
                     onClick={() => setShowEstablishmentSelector(true)}
-                    className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 text-xs font-bold transition cursor-pointer"
+                    className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white hover:bg-zinc-50 border border-zinc-200 text-zinc-800 text-xs font-medium shadow-2xs transition cursor-pointer"
                     title="Cambiar establecimiento / sucursal de trabajo"
                   >
-                    <Building className="h-3.5 w-3.5 text-blue-600" />
-                    <span className="font-mono bg-blue-600 text-white px-1.5 py-0.5 rounded-md text-[10px]">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                    <span className="font-mono text-[11px] font-semibold text-zinc-500">
                       {activeEstablishment.codigo}
                     </span>
-                    <span className="max-w-[140px] truncate">{activeEstablishment.nombreComercial}</span>
+                    <span className="max-w-[150px] truncate font-semibold text-zinc-900">
+                      {activeEstablishment.nombreComercial}
+                    </span>
+                    <span className="text-[11px] text-zinc-400 pl-1 border-l border-zinc-200">Cambiar</span>
                   </button>
                 )}
 
