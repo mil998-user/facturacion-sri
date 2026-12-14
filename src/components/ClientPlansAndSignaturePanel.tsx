@@ -13,6 +13,7 @@ import {
   FileKey2,
   ArrowRight,
   X,
+  Upload,
 } from "lucide-react";
 
 export interface BillingPlanItem {
@@ -81,7 +82,29 @@ export function ClientPlansAndSignaturePanel({
     celular: issuer?.celular || "",
     bancoDestino: "",
     referenciaPago: "",
+    comprobanteBase64: "",
+    cedulaFrontalBase64: "",
+    cedulaPosteriorBase64: "",
   });
+
+  const handleSigFile = (
+    field: "comprobanteBase64" | "cedulaFrontalBase64" | "cedulaPosteriorBase64",
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 4 * 1024 * 1024) {
+      setSigFeedback({ type: "err", text: "Cada imagen no debe superar 4 MB." });
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setSigForm((prev) => ({ ...prev, [field]: reader.result as string }));
+      }
+    };
+    reader.readAsDataURL(file);
+  };
   const [submittingSig, setSubmittingSig] = useState(false);
   const [sigFeedback, setSigFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
@@ -201,7 +224,13 @@ export function ClientPlansAndSignaturePanel({
         type: "ok",
         text: "Solicitud registrada. Al aprobarse la compra, tu año de facturación se activará inmediatamente.",
       });
-      setSigForm((prev) => ({ ...prev, referenciaPago: "" }));
+      setSigForm((prev) => ({
+        ...prev,
+        referenciaPago: "",
+        comprobanteBase64: "",
+        cedulaFrontalBase64: "",
+        cedulaPosteriorBase64: "",
+      }));
       await loadData();
     } catch {
       setSigFeedback({ type: "err", text: "Error de conexión al registrar solicitud." });
@@ -637,6 +666,44 @@ export function ClientPlansAndSignaturePanel({
                 placeholder="Ej. 89123456"
                 className="w-full px-3 py-2 rounded-lg border border-zinc-300 text-sm font-mono focus:outline-none focus:border-zinc-900"
               />
+            </div>
+
+            {/* Carga obligatoria de Cédula (ambos lados) + Comprobante de Pago */}
+            <div className="md:col-span-3 pt-2">
+              <label className="block text-xs font-semibold text-zinc-900 mb-2">
+                Documentos requeridos para gestionar tu firma (Cédula ambos lados + Comprobante de pago) *
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {[
+                  { field: "cedulaFrontalBase64" as const, label: "Foto Cédula (Frontal) *", doneLabel: "Cédula Frontal ✓" },
+                  { field: "cedulaPosteriorBase64" as const, label: "Foto Cédula (Posterior) *", doneLabel: "Cédula Posterior ✓" },
+                  { field: "comprobanteBase64" as const, label: "Comprobante de Pago *", doneLabel: "Comprobante ✓" },
+                ].map((doc) => (
+                  <label
+                    key={doc.field}
+                    className="flex flex-col items-center justify-center gap-1.5 p-3.5 rounded-xl border border-dashed border-zinc-300 bg-zinc-50 hover:bg-zinc-100 text-xs font-medium text-zinc-700 cursor-pointer transition text-center"
+                  >
+                    {sigForm[doc.field] ? (
+                      <img
+                        src={sigForm[doc.field]}
+                        alt={doc.label}
+                        className="w-full h-24 object-cover rounded-lg border border-zinc-200"
+                      />
+                    ) : (
+                      <Upload className="w-4 h-4 text-zinc-400" />
+                    )}
+                    <span className="text-[11px] font-medium">
+                      {sigForm[doc.field] ? doc.doneLabel : doc.label}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => handleSigFile(doc.field, e)}
+                      className="hidden"
+                    />
+                  </label>
+                ))}
+              </div>
             </div>
             <div className="md:col-span-3 flex flex-wrap items-center justify-between gap-3 pt-2">
               <p className="text-xs text-zinc-500">

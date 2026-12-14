@@ -11,6 +11,10 @@ import {
   Save,
   Package,
   FileKey2,
+  Download,
+  Eye,
+  MessageCircle,
+  X,
 } from "lucide-react";
 import type { BillingPlanItem } from "./ClientPlansAndSignaturePanel";
 
@@ -31,6 +35,7 @@ export function AdminPlansAndSignaturesPanel({
   const [plans, setPlans] = useState<BillingPlanItem[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [previewDoc, setPreviewDoc] = useState<{ title: string; src: string } | null>(null);
 
   const [showPlanForm, setShowPlanForm] = useState(false);
   const [editingPlanId, setEditingPlanId] = useState<number | null>(null);
@@ -643,6 +648,50 @@ export function AdminPlansAndSignaturesPanel({
                     {ord.bancoDestino} · Ref. <strong className="font-mono text-zinc-800">{ord.referenciaPago}</strong> ·{" "}
                     {new Date(ord.fechaSolicitud).toLocaleString()}
                   </p>
+
+                  {/* Documentos adjuntos: Cédula Frontal, Posterior, Comprobante y WhatsApp */}
+                  <div className="flex flex-wrap items-center gap-2 pt-2">
+                    {[
+                      { label: "Cédula Frontal", src: ord.cedulaFrontalBase64, file: `cedula_frontal_${ord.ruc}.png` },
+                      { label: "Cédula Posterior", src: ord.cedulaPosteriorBase64, file: `cedula_posterior_${ord.ruc}.png` },
+                      { label: "Comprobante Pago", src: ord.comprobanteBase64, file: `comprobante_${ord.ruc}.png` },
+                    ].map((doc) =>
+                      doc.src ? (
+                        <div
+                          key={doc.label}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-50 border border-zinc-200 text-[11px] font-medium text-zinc-800"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setPreviewDoc({ title: `${doc.label} — ${ord.nombreSolicitante}`, src: doc.src })}
+                            className="inline-flex items-center gap-1 hover:text-zinc-950 cursor-pointer"
+                          >
+                            <Eye className="w-3 h-3 text-zinc-500" />
+                            <span>{doc.label}</span>
+                          </button>
+                          <a
+                            href={doc.src}
+                            download={doc.file}
+                            className="text-zinc-400 hover:text-emerald-700 pl-1 border-l border-zinc-200"
+                            title={`Descargar ${doc.label}`}
+                          >
+                            <Download className="w-3 h-3" />
+                          </a>
+                        </div>
+                      ) : null
+                    )}
+                    {ord.celular && (
+                      <a
+                        href={`https://wa.me/${String(ord.celular).replace(/\D/g, "")}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100"
+                      >
+                        <MessageCircle className="w-3 h-3" />
+                        WhatsApp
+                      </a>
+                    )}
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -689,6 +738,42 @@ export function AdminPlansAndSignaturesPanel({
               </div>
             ))
           )}
+        </div>
+      )}
+
+      {/* Modal Visor de Documentos Adjuntos (Cédula / Comprobante) */}
+      {previewDoc && (
+        <div
+          className="fixed inset-0 z-[110] flex items-center justify-center bg-zinc-950/70 backdrop-blur-[2px] p-4"
+          onClick={() => setPreviewDoc(null)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-zinc-200 max-w-2xl w-full overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 border-b border-zinc-200 flex items-center justify-between">
+              <h4 className="text-sm font-semibold text-zinc-950">{previewDoc.title}</h4>
+              <div className="flex items-center gap-2">
+                <a
+                  href={previewDoc.src}
+                  download={`${previewDoc.title.replace(/\s+/g, "_")}.png`}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-zinc-950 text-white text-xs font-medium hover:bg-zinc-800"
+                >
+                  <Download className="w-3.5 h-3.5" /> Descargar
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setPreviewDoc(null)}
+                  className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-800 hover:bg-zinc-100 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <div className="p-4 bg-zinc-100 flex items-center justify-center max-h-[75vh] overflow-auto">
+              <img src={previewDoc.src} alt={previewDoc.title} className="max-h-[68vh] w-auto rounded-lg object-contain" />
+            </div>
+          </div>
         </div>
       )}
     </div>

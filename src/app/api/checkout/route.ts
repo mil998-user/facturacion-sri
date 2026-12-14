@@ -64,9 +64,19 @@ export async function POST(request: Request) {
     const bancoDestino = String(payment?.bancoDestino || "").trim();
     const referencia = String(payment?.referencia || "").trim();
     const comprobanteBase64 = payment?.comprobanteBase64 ? String(payment.comprobanteBase64) : null;
+    const cedulaFrontalBase64 = payment?.cedulaFrontalBase64 ? String(payment.cedulaFrontalBase64) : null;
+    const cedulaPosteriorBase64 = payment?.cedulaPosteriorBase64 ? String(payment.cedulaPosteriorBase64) : null;
 
     if (!bancoDestino || !referencia) {
       return NextResponse.json({ error: "Selecciona el banco destino e ingresa el número de comprobante." }, { status: 400 });
+    }
+
+    const hasSignatureItem = items.some((i: any) => i.kind === "SIGNATURE");
+    if (hasSignatureItem && (!cedulaFrontalBase64 || !cedulaPosteriorBase64 || !comprobanteBase64)) {
+      return NextResponse.json(
+        { error: "Para gestionar tu Firma Electrónica debes subir la foto de tu cédula (ambos lados) y el comprobante de pago." },
+        { status: 400 }
+      );
     }
 
     const sysConfig = await db.systemConfig.findFirst();
@@ -174,6 +184,8 @@ export async function POST(request: Request) {
             bancoDestino,
             referenciaPago: referencia,
             comprobanteBase64,
+            cedulaFrontalBase64,
+            cedulaPosteriorBase64,
             estadoPago: "PENDIENTE",
             estadoFirma: "PENDIENTE_PAGO",
           },

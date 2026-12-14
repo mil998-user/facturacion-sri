@@ -274,10 +274,12 @@ model SignatureOrder {
   cedulaSolicitante String
   email             String
   celular           String
-  bancoDestino      String
-  referenciaPago    String    @db.Text
-  comprobanteBase64 String?   @db.Text
-  estadoPago        String    @default("PENDIENTE")
+  bancoDestino          String
+  referenciaPago        String    @db.Text
+  comprobanteBase64     String?   @db.Text
+  cedulaFrontalBase64   String?   @db.Text
+  cedulaPosteriorBase64 String?   @db.Text
+  estadoPago            String    @default("PENDIENTE")
   estadoFirma       String    @default("PENDIENTE_PAGO")
   notasAdmin        String?   @db.Text
   fechaSolicitud    DateTime  @default(now())

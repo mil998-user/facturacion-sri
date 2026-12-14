@@ -107,11 +107,20 @@ export async function POST(request: Request) {
         bancoDestino,
         referenciaPago,
         comprobanteBase64,
+        cedulaFrontalBase64,
+        cedulaPosteriorBase64,
       } = body;
 
       if (!nombreSolicitante || !cedulaSolicitante || !bancoDestino || !referenciaPago) {
         return NextResponse.json(
           { error: "Completa el nombre, cédula, banco destino y número de referencia del pago." },
+          { status: 400 }
+        );
+      }
+
+      if (!cedulaFrontalBase64 || !cedulaPosteriorBase64 || !comprobanteBase64) {
+        return NextResponse.json(
+          { error: "Debes adjuntar la foto de tu cédula (ambos lados) y el comprobante de pago para gestionar tu firma electrónica." },
           { status: 400 }
         );
       }
@@ -136,6 +145,8 @@ export async function POST(request: Request) {
           bancoDestino: String(bancoDestino).trim(),
           referenciaPago: String(referenciaPago).trim(),
           comprobanteBase64: comprobanteBase64 || null,
+          cedulaFrontalBase64: cedulaFrontalBase64 || null,
+          cedulaPosteriorBase64: cedulaPosteriorBase64 || null,
           estadoPago: "PENDIENTE",
           estadoFirma: "PENDIENTE_PAGO",
         },

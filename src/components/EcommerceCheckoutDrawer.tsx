@@ -79,7 +79,11 @@ export function EcommerceCheckoutDrawer({
     bancoDestino: "",
     referencia: "",
     comprobanteBase64: "",
+    cedulaFrontalBase64: "",
+    cedulaPosteriorBase64: "",
   });
+
+  const hasSignatureInCart = cart.some((i) => i.kind === "SIGNATURE");
 
   const [orderResult, setOrderResult] = useState<{
     orderCode: string;
@@ -121,17 +125,20 @@ export function EcommerceCheckoutDrawer({
     setTimeout(() => setCopiedId(null), 1800);
   };
 
-  const handleReceiptUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = (
+    field: "comprobanteBase64" | "cedulaFrontalBase64" | "cedulaPosteriorBase64",
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 3 * 1024 * 1024) {
-      setErrorMsg("La imagen del comprobante no debe superar 3 MB.");
+    if (file.size > 4 * 1024 * 1024) {
+      setErrorMsg("Cada imagen no debe superar 4 MB.");
       return;
     }
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === "string") {
-        setPayment((prev) => ({ ...prev, comprobanteBase64: reader.result as string }));
+        setPayment((prev) => ({ ...prev, [field]: reader.result as string }));
       }
     };
     reader.readAsDataURL(file);
@@ -494,17 +501,75 @@ export function EcommerceCheckoutDrawer({
                       className="w-full px-3 py-2 rounded-lg border border-zinc-300 text-sm font-mono focus:outline-none focus:border-zinc-950"
                     />
                   </div>
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-medium text-zinc-700 mb-1">
-                      Captura del comprobante (Opcional)
-                    </label>
-                    <label className="flex items-center justify-center gap-2 px-4 py-3 rounded-xl border border-dashed border-zinc-300 bg-zinc-50 hover:bg-zinc-100 text-xs font-medium text-zinc-700 cursor-pointer transition">
-                      <Upload className="w-4 h-4 text-zinc-500" />
-                      <span>
-                        {payment.comprobanteBase64 ? "Comprobante adjuntado correctamente" : "Subir captura o foto del pago"}
-                      </span>
-                      <input type="file" accept="image/*" onChange={handleReceiptUpload} className="hidden" />
-                    </label>
+                  <div className="sm:col-span-2 space-y-3">
+                    <div>
+                      <label className="block text-xs font-medium text-zinc-700 mb-1">
+                        Comprobante de pago {hasSignatureInCart ? "*" : "(Opcional)"}
+                      </label>
+                      <label className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl border border-dashed border-zinc-300 bg-zinc-50 hover:bg-zinc-100 text-xs font-medium text-zinc-700 cursor-pointer transition">
+                        <span className="inline-flex items-center gap-2">
+                          <Upload className="w-4 h-4 text-zinc-500" />
+                          {payment.comprobanteBase64 ? "Comprobante de pago adjuntado" : "Subir foto o captura del pago"}
+                        </span>
+                        {payment.comprobanteBase64 && (
+                          <img src={payment.comprobanteBase64} alt="Comprobante" className="w-9 h-9 rounded-md object-cover border border-zinc-200" />
+                        )}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => handleFileUpload("comprobanteBase64", e)}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+
+                    {hasSignatureInCart && (
+                      <div className="rounded-xl border border-zinc-200 bg-zinc-50/80 p-3.5 space-y-3">
+                        <div>
+                          <p className="text-xs font-semibold text-zinc-900">
+                            Requisitos para tramitar tu Firma Electrónica *
+                          </p>
+                          <p className="text-[11px] text-zinc-500">
+                            Sube fotos claras de tu cédula por ambos lados (frontal y posterior).
+                          </p>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <label className="flex flex-col items-center justify-center gap-1.5 p-3 rounded-xl border border-dashed border-zinc-300 bg-white hover:bg-zinc-50 text-xs font-medium text-zinc-700 cursor-pointer transition text-center">
+                            {payment.cedulaFrontalBase64 ? (
+                              <img src={payment.cedulaFrontalBase64} alt="Cédula frontal" className="w-full h-20 object-cover rounded-lg border border-zinc-200" />
+                            ) : (
+                              <Upload className="w-4 h-4 text-zinc-400" />
+                            )}
+                            <span className="text-[11px]">
+                              {payment.cedulaFrontalBase64 ? "Cédula Frontal ✓" : "Foto Cédula (Frontal) *"}
+                            </span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={(e) => handleFileUpload("cedulaFrontalBase64", e)}
+                              className="hidden"
+                            />
+                          </label>
+
+                          <label className="flex flex-col items-center justify-center gap-1.5 p-3 rounded-xl border border-dashed border-zinc-300 bg-white hover:bg-zinc-50 text-xs font-medium text-zinc-700 cursor-pointer transition text-center">
+                            {payment.cedulaPosteriorBase64 ? (
+                              <img src={payment.cedulaPosteriorBase64} alt="Cédula posterior" className="w-full h-20 object-cover rounded-lg border border-zinc-200" />
+                            ) : (
+                              <Upload className="w-4 h-4 text-zinc-400" />
+                            )}
+                            <span className="text-[11px]">
+                              {payment.cedulaPosteriorBase64 ? "Cédula Posterior ✓" : "Foto Cédula (Posterior) *"}
+                            </span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={(e) => handleFileUpload("cedulaPosteriorBase64", e)}
+                              className="hidden"
+                            />
+                          </label>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

@@ -275,10 +275,12 @@ model SignatureOrder {
   cedulaSolicitante String
   email             String
   celular           String
-  bancoDestino      String
-  referenciaPago    String    @db.Text
-  comprobanteBase64 String?   @db.Text
-  estadoPago        String    @default("PENDIENTE") // PENDIENTE | APROBADO | RECHAZADO
+  bancoDestino          String
+  referenciaPago        String    @db.Text
+  comprobanteBase64     String?   @db.Text
+  cedulaFrontalBase64   String?   @db.Text // Foto de cédula lado frontal
+  cedulaPosteriorBase64 String?   @db.Text // Foto de cédula lado posterior
+  estadoPago            String    @default("PENDIENTE") // PENDIENTE | APROBADO | RECHAZADO
   estadoFirma       String    @default("PENDIENTE_PAGO") // PENDIENTE_PAGO | EN_TRAMITE | ENTREGADA
   notasAdmin        String?   @db.Text
   fechaSolicitud    DateTime  @default(now())
