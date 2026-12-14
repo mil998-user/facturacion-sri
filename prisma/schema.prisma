@@ -35,9 +35,13 @@ model Issuer {
   // Nuevos campos comerciales SaaS
   password            String    @default("123456")
   status              String    @default("ACTIVE") // ACTIVE, SUSPENDED
-  planType            String    @default("MONTHLY") // MONTHLY, PAY_PER_INVOICE
-  monthlyFee          Float     @default(15.0)
+  planType            String    @default("PAY_PER_INVOICE") // PAY_PER_INVOICE, PACKAGE, UNLIMITED, ANNUAL_SIGNATURE, MONTHLY
+  planName            String?   // Nombre del plan contratado (ej. "Plan Pro 200", "Plan 500 Facturas", "Firma + 1 Año")
+  monthlyFee          Float     @default(30.0)
   balance             Float     @default(5.0)
+  invoiceCredits      Int       @default(0) // Cupo de facturas disponibles (paquetes / firma anual)
+  unlimitedInvoices   Boolean   @default(false) // true si el plan activo es ilimitado mientras subscriptionEnds sea vigente
+  allowMultiEstablishment Boolean @default(false) // true en planes con múltiples establecimientos
   subscriptionEnds    DateTime  @default(now())
   logo                String?   @db.Text // Logo de la empresa en Base64
   
@@ -51,6 +55,8 @@ model Issuer {
   clients             IssuerClient[]
   paymentRequests     PaymentRequest[]
   emissionPoints      EmissionPoint[]
+  establishments      Establishment[]
+  signatureOrders     SignatureOrder[]
   products            Product[]
 }
 
@@ -73,9 +79,20 @@ model SystemConfig {
   metaDescription String?  @default("Lojafac - Sistema de Facturación Electrónica en Ecuador para personas naturales y empresas autorizadas por el SRI.") @db.Text
   metaKeywords    String?  @default("lojafac, facturacion sri, ecuador, facturas electronicas, comprobantes sri, retenciones, guias de remision") @db.Text
 
-  // Configuración de Tarifas y Planes Commerciales
-  pricePerInvoice Float    @default(0.10) // Precio en dólares por cada factura emitida ($0.10)
-  monthlyPlanFee  Float    @default(15.0) // Precio en dólares por la suscripción mensual ilimitada ($15.00)
+  // Configuración de Tarifas y Planes Comerciales
+  pricePerInvoice         Float    @default(0.10) // Precio por factura individual ($0.10)
+  monthlyPlanFee          Float    @default(30.0) // Precio de referencia Plan Pro ($30.00)
+  packagePlanInvoices     Int      @default(200)  // Cupo por defecto Plan Pro (200 facturas)
+
+  // Precios de Firma Electrónica (Diferenciados: Natural / Jurídica x 1, 2 y 3 años)
+  signaturePriceNatural1Y  Float   @default(25.0)
+  signaturePriceNatural2Y  Float   @default(40.0)
+  signaturePriceNatural3Y  Float   @default(55.0)
+  signaturePriceJuridica1Y Float   @default(35.0)
+  signaturePriceJuridica2Y Float   @default(55.0)
+  signaturePriceJuridica3Y Float   @default(75.0)
+  signatureIncludedMonths  Int     @default(12)   // 1 año de facturación incluido
+  signatureIncludedInvoices Int    @default(200)  // Cupo configurable de facturas (0 = ilimitado)
 
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
@@ -188,10 +205,75 @@ model EmissionPoint {
   updatedAt        DateTime  @updatedAt
 
   issuerId         Int
-  issuer           Issuer    @relation(fields: [issuerId], references: [id], onDelete: Cascade)
+  issuer           Issuer         @relation(fields: [issuerId], references: [id], onDelete: Cascade)
+  establishmentId  Int?
+  establishment    Establishment? @relation(fields: [establishmentId], references: [id], onDelete: SetNull)
   invoices         Invoice[]
 
   @@unique([issuerId, establecimiento, puntoEmision])
+}
+
+model Establishment {
+  id              Int             @id @default(autoincrement())
+  codigo          String          // 3 dígitos SRI: "001", "002", "003"
+  nombreComercial String          // Ej: "Matriz Loja", "Sucursal Norte"
+  direccion       String          @db.Text // Dirección específica para XML/RIDE SRI
+  telefono        String?
+  esPrincipal     Boolean         @default(false)
+  activo          Boolean         @default(true)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  issuerId        Int
+  issuer          Issuer          @relation(fields: [issuerId], references: [id], onDelete: Cascade)
+  emissionPoints  EmissionPoint[]
+
+  @@unique([issuerId, codigo])
+}
+
+model BillingPlan {
+  id                      Int      @id @default(autoincrement())
+  code                    String   @unique // Ej: "PAY_PER_INVOICE", "PRO_200", "PRO_500", "UNLIMITED_PRO"
+  name                    String   // Ej: "Pago por Factura", "Plan Pro 200", "Plan 500 Facturas", "Plan Ilimitado"
+  description             String?  @db.Text
+  billingType             String   @default("PACKAGE") // "PAY_PER_INVOICE" | "PACKAGE" | "UNLIMITED"
+  price                   Float    // Ej: 0.10, 30.0, 60.0
+  invoiceLimit            Int      @default(200) // Cantidad de facturas incluidas (0 si ilimitado o pago por uso)
+  isUnlimited             Boolean  @default(false)
+  durationDays            Int      @default(365) // Vigencia en días (ej. 30 o 365)
+  allowMultiEstablishment Boolean  @default(true)
+  features                String   @db.Text // Lista de beneficios separados por salto de línea
+  badge                   String?  // Ej: "MÁS POPULAR", "ILIMITADO", "SIN COMPROMISO"
+  highlighted             Boolean  @default(false)
+  active                  Boolean  @default(true)
+  sortOrder               Int      @default(0)
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+}
+
+model SignatureOrder {
+  id                Int       @id @default(autoincrement())
+  tipoPersona       String    // "NATURAL" | "JURIDICA"
+  vigenciaAnios     Int       @default(1) // 1, 2 o 3 años
+  monto             Float
+  ruc               String
+  razonSocial       String
+  nombreSolicitante String
+  cedulaSolicitante String
+  email             String
+  celular           String
+  bancoDestino      String
+  referenciaPago    String    @db.Text
+  comprobanteBase64 String?   @db.Text
+  estadoPago        String    @default("PENDIENTE") // PENDIENTE | APROBADO | RECHAZADO
+  estadoFirma       String    @default("PENDIENTE_PAGO") // PENDIENTE_PAGO | EN_TRAMITE | ENTREGADA
+  notasAdmin        String?   @db.Text
+  fechaSolicitud    DateTime  @default(now())
+  fechaAprobacion   DateTime?
+  fechaEntrega      DateTime?
+
+  issuerId          Int
+  issuer            Issuer    @relation(fields: [issuerId], references: [id], onDelete: Cascade)
 }
 
 model InvoiceItem {
@@ -216,7 +298,9 @@ model PaymentRequest {
   ruc             String   // RUC del emisor que solicita
   razonSocial     String   // Razón social del emisor
   monto           Float    // Monto del pago
-  tipo            String   // "TOPUP" (Recarga de Billetera) o "MEMBERSHIP" (Renovación de Membresía)
+  tipo            String   // "TOPUP" | "PACKAGE" | "UNLIMITED" | "MEMBERSHIP" | "SIGNATURE_PURCHASE"
+  planId          Int?     // ID de BillingPlan si es compra de un plan dinámico
+  planName        String?  // Nombre del plan al momento de la solicitud
   referencia      String   @db.Text // Referencia de la transferencia o depósito
   bancoDestino    String   // Banco al que transfirió
   estado          String   @default("PENDIENTE") // PENDIENTE, APROBADO, RECHAZADO

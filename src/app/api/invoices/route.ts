@@ -247,10 +247,27 @@ export async function POST(request: Request) {
     const sysConfig = await db.systemConfig.findFirst();
     const pricePerInvoice = sysConfig?.pricePerInvoice ?? 0.10;
 
-    if (issuer.planType === "MONTHLY") {
+    if (issuer.planType === "MONTHLY" || issuer.planType === "UNLIMITED") {
       if (new Date(issuer.subscriptionEnds) < new Date()) {
         return NextResponse.json({
-          error: "Su membresía mensual ha expirado. Por favor, renueve su plan o contacte al administrador.",
+          error: "Su plan ha expirado. Por favor, renueve su plan o adquiera un nuevo paquete para seguir facturando.",
+        }, { status: 403 });
+      }
+    } else if (issuer.planType === "PACKAGE" || issuer.planType === "PACKAGE_200") {
+      if ((issuer.invoiceCredits ?? 0) < 1) {
+        return NextResponse.json({
+          error: "Ha consumido todas las facturas de su paquete. Adquiera un nuevo paquete o recargue saldo para continuar.",
+        }, { status: 403 });
+      }
+    } else if (issuer.planType === "ANNUAL_SIGNATURE") {
+      if (new Date(issuer.subscriptionEnds) < new Date()) {
+        return NextResponse.json({
+          error: "Su año de facturación incluido con la Firma Electrónica ha expirado. Renueve su plan para continuar.",
+        }, { status: 403 });
+      }
+      if (!issuer.unlimitedInvoices && (issuer.invoiceCredits ?? 0) < 1) {
+        return NextResponse.json({
+          error: "Ha agotado el cupo de facturas incluido en su plan anual. Adquiera un paquete adicional para seguir facturando.",
         }, { status: 403 });
       }
     } else if (issuer.planType === "PAY_PER_INVOICE") {
@@ -501,6 +518,12 @@ export async function POST(request: Request) {
       },
     });
 
+    // Buscar datos específicos del Establecimiento activo (dirección y nombre comercial para SRI)
+    const activeEstablishmentObj = await db.establishment.findFirst({
+      where: { issuerId: issuer.id, codigo: activeEstablecimiento },
+    });
+    const direccionEstablecimientoFinal = activeEstablishmentObj?.direccion || issuer.direccion;
+
     // 8. Generar el XML de la factura y su Clave de Acceso
     const xmlGenResult = generateInvoiceXml({
       secuencial,
@@ -513,9 +536,9 @@ export async function POST(request: Request) {
       emisor: {
         ruc: issuer.ruc,
         razonSocial: issuer.razonSocial,
-        nombreComercial: issuer.nombreEmpresa,
+        nombreComercial: activeEstablishmentObj?.nombreComercial || issuer.nombreEmpresa,
         direccionMatriz: issuer.direccion,
-        direccionEstablecimiento: issuer.direccion,
+        direccionEstablecimiento: direccionEstablecimientoFinal,
         obligadoContabilidad: issuer.obligadoContabilidad,
         regimen: issuer.regimen,
       },
@@ -689,9 +712,9 @@ export async function POST(request: Request) {
       emisor: {
         ruc: issuer.ruc,
         razonSocial: issuer.razonSocial,
-        nombreComercial: issuer.nombreEmpresa,
+        nombreComercial: activeEstablishmentObj?.nombreComercial || issuer.nombreEmpresa,
         direccionMatriz: issuer.direccion,
-        direccionEstablecimiento: issuer.direccion,
+        direccionEstablecimiento: direccionEstablecimientoFinal,
         obligadoContabilidad: issuer.obligadoContabilidad,
         regimen: issuer.regimen,
         logo: issuer.logo, // Pasar el logo para el PDF
@@ -735,13 +758,26 @@ export async function POST(request: Request) {
       });
     }
 
-    // --- COBRO SAAS: DEDUCIR TARIFA CONFIGURADA EN CASO DE PLAN POR FACTURA ---
+    // --- COBRO SAAS: DEDUCIR TARIFA O CRÉDITO DE FACTURA SEGÚN EL PLAN ---
     if (issuer.planType === "PAY_PER_INVOICE") {
       await db.issuer.update({
         where: { id: issuer.id },
         data: {
           balance: {
             decrement: pricePerInvoice,
+          },
+        },
+      });
+    } else if (
+      issuer.planType === "PACKAGE" ||
+      issuer.planType === "PACKAGE_200" ||
+      (issuer.planType === "ANNUAL_SIGNATURE" && !issuer.unlimitedInvoices)
+    ) {
+      await db.issuer.update({
+        where: { id: issuer.id },
+        data: {
+          invoiceCredits: {
+            decrement: 1,
           },
         },
       });

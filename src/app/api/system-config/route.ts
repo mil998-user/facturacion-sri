@@ -43,7 +43,16 @@ export async function GET() {
       metaDescription: config.metaDescription,
       metaKeywords: config.metaKeywords,
       pricePerInvoice: config.pricePerInvoice ?? 0.10,
-      monthlyPlanFee: config.monthlyPlanFee ?? 15.0,
+      monthlyPlanFee: config.monthlyPlanFee ?? 30.0,
+      packagePlanInvoices: config.packagePlanInvoices ?? 200,
+      signaturePriceNatural1Y: config.signaturePriceNatural1Y ?? 25.0,
+      signaturePriceNatural2Y: config.signaturePriceNatural2Y ?? 40.0,
+      signaturePriceNatural3Y: config.signaturePriceNatural3Y ?? 55.0,
+      signaturePriceJuridica1Y: config.signaturePriceJuridica1Y ?? 35.0,
+      signaturePriceJuridica2Y: config.signaturePriceJuridica2Y ?? 55.0,
+      signaturePriceJuridica3Y: config.signaturePriceJuridica3Y ?? 75.0,
+      signatureIncludedMonths: config.signatureIncludedMonths ?? 12,
+      signatureIncludedInvoices: config.signatureIncludedInvoices ?? 200,
       googleUserEmail: "lojafacec@gmail.com",
       googleClientId: "136860143059-h5hihc8ra61p2ldcol6qhammkunjatjc.apps.googleusercontent.com",
       googleRefreshToken: "Configurado (Activo)",
@@ -83,6 +92,15 @@ export async function POST(request: Request) {
       metaKeywords,
       pricePerInvoice,
       monthlyPlanFee,
+      packagePlanInvoices,
+      signaturePriceNatural1Y,
+      signaturePriceNatural2Y,
+      signaturePriceNatural3Y,
+      signaturePriceJuridica1Y,
+      signaturePriceJuridica2Y,
+      signaturePriceJuridica3Y,
+      signatureIncludedMonths,
+      signatureIncludedInvoices,
     } = body;
 
     // Verificar contraseña actual para permitir cambios
@@ -113,7 +131,17 @@ export async function POST(request: Request) {
     if (metaKeywords !== undefined) dataToSave.metaKeywords = metaKeywords;
 
     if (pricePerInvoice !== undefined) dataToSave.pricePerInvoice = parseFloat(pricePerInvoice) >= 0 ? parseFloat(pricePerInvoice) : 0.10;
-    if (monthlyPlanFee !== undefined) dataToSave.monthlyPlanFee = parseFloat(monthlyPlanFee) >= 0 ? parseFloat(monthlyPlanFee) : 15.0;
+    if (monthlyPlanFee !== undefined) dataToSave.monthlyPlanFee = parseFloat(monthlyPlanFee) >= 0 ? parseFloat(monthlyPlanFee) : 30.0;
+    if (packagePlanInvoices !== undefined) dataToSave.packagePlanInvoices = parseInt(packagePlanInvoices, 10) >= 0 ? parseInt(packagePlanInvoices, 10) : 200;
+
+    if (signaturePriceNatural1Y !== undefined) dataToSave.signaturePriceNatural1Y = Math.max(0, parseFloat(signaturePriceNatural1Y) || 25.0);
+    if (signaturePriceNatural2Y !== undefined) dataToSave.signaturePriceNatural2Y = Math.max(0, parseFloat(signaturePriceNatural2Y) || 40.0);
+    if (signaturePriceNatural3Y !== undefined) dataToSave.signaturePriceNatural3Y = Math.max(0, parseFloat(signaturePriceNatural3Y) || 55.0);
+    if (signaturePriceJuridica1Y !== undefined) dataToSave.signaturePriceJuridica1Y = Math.max(0, parseFloat(signaturePriceJuridica1Y) || 35.0);
+    if (signaturePriceJuridica2Y !== undefined) dataToSave.signaturePriceJuridica2Y = Math.max(0, parseFloat(signaturePriceJuridica2Y) || 55.0);
+    if (signaturePriceJuridica3Y !== undefined) dataToSave.signaturePriceJuridica3Y = Math.max(0, parseFloat(signaturePriceJuridica3Y) || 75.0);
+    if (signatureIncludedMonths !== undefined) dataToSave.signatureIncludedMonths = Math.max(1, parseInt(signatureIncludedMonths, 10) || 12);
+    if (signatureIncludedInvoices !== undefined) dataToSave.signatureIncludedInvoices = Math.max(0, parseInt(signatureIncludedInvoices, 10) || 0);
 
     if (newAdminPassword && newAdminPassword.trim()) {
       dataToSave.adminPassword = newAdminPassword.trim();

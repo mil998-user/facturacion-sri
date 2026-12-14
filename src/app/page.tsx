@@ -2,6 +2,10 @@
 
 import { useState, useEffect } from "react";
 import LandingPage from "@/components/LandingPage";
+import { EstablishmentSelectorModal, type EstablishmentItem } from "@/components/EstablishmentSelectorModal";
+import { ClientEstablishmentsManager } from "@/components/ClientEstablishmentsManager";
+import { ClientPlansAndSignaturePanel } from "@/components/ClientPlansAndSignaturePanel";
+import { AdminPlansAndSignaturesPanel } from "@/components/AdminPlansAndSignaturesPanel";
 import {
   FileText,
   Users,
@@ -144,7 +148,7 @@ interface Invoice {
   }>;
 }
 
-type Tab = "dashboard" | "pos" | "billing" | "history" | "clients" | "products" | "emission_points" | "settings" | "api_integrations" | "guia" | "admin" | "admin_approvals" | "admin_companies" | "admin_branding" | "admin_email_test";
+type Tab = "dashboard" | "pos" | "billing" | "history" | "clients" | "products" | "emission_points" | "plans_signature" | "settings" | "api_integrations" | "guia" | "admin" | "admin_approvals" | "admin_companies" | "admin_plans" | "admin_branding" | "admin_email_test";
 
 /**
  * Validador oficial de identificaciones ecuatorianas para evitar rechazos y bloqueos del SRI
@@ -272,6 +276,59 @@ export default function Home() {
   const [loadingEmissionPoints, setLoadingEmissionPoints] = useState(false);
   const [selectedEmissionPointId, setSelectedEmissionPointId] = useState<number | null>(null);
   const [filterPuntoEmision, setFilterPuntoEmision] = useState<string>("ALL");
+
+  // --- ESTADOS MULTI-ESTABLECIMIENTO (SUCURSALES SRI) ---
+  const [establishments, setEstablishments] = useState<EstablishmentItem[]>([]);
+  const [activeEstablishment, setActiveEstablishment] = useState<EstablishmentItem | null>(null);
+  const [allowMultiEstablishment, setAllowMultiEstablishment] = useState<boolean>(false);
+  const [showEstablishmentSelector, setShowEstablishmentSelector] = useState<boolean>(false);
+
+  const fetchEstablishments = async (openSelectorOnFreshLogin = false) => {
+    if (!activeIssuerId) return;
+    try {
+      const res = await fetch(getApiUrl("/api/establishments"), {
+        headers: { "x-issuer-id": String(activeIssuerId) },
+      });
+      if (!res.ok) return;
+      const json = await res.json();
+      const list: EstablishmentItem[] = Array.isArray(json.data) ? json.data : [];
+      setEstablishments(list);
+      setAllowMultiEstablishment(Boolean(json.allowMultiEstablishment));
+
+      const savedEstId = typeof window !== "undefined" ? sessionStorage.getItem(`lojafac_active_est_${activeIssuerId}`) : null;
+      const foundSaved = savedEstId ? list.find((e) => String(e.id) === savedEstId && e.activo) : null;
+
+      if (foundSaved) {
+        setActiveEstablishment(foundSaved);
+        if (foundSaved.emissionPoints?.[0]?.id) {
+          setSelectedEmissionPointId(foundSaved.emissionPoints[0].id);
+        }
+      } else if (list.length > 0) {
+        setActiveEstablishment(list[0]);
+        if (list[0].emissionPoints?.[0]?.id) {
+          setSelectedEmissionPointId(list[0].emissionPoints[0].id);
+        }
+        // Al iniciar sesión, si tiene establecimientos configurados, mostrar el selector para que elija con cuál trabajar
+        if (openSelectorOnFreshLogin && userRole === "ADMIN") {
+          setShowEstablishmentSelector(true);
+        }
+      }
+    } catch (err) {
+      console.error("Error cargando establecimientos:", err);
+    }
+  };
+
+  const handleSelectEstablishment = (est: EstablishmentItem) => {
+    setActiveEstablishment(est);
+    if (typeof window !== "undefined" && activeIssuerId) {
+      sessionStorage.setItem(`lojafac_active_est_${activeIssuerId}`, String(est.id));
+    }
+    if (est.emissionPoints && est.emissionPoints.length > 0) {
+      setSelectedEmissionPointId(est.emissionPoints[0].id);
+    }
+    setShowEstablishmentSelector(false);
+    fetchEmissionPoints();
+  };
 
   // Punto de Emisión Activo actual (para barra superior, POS y emisión)
   const activeEmissionPoint: EmissionPoint | null = 
@@ -768,6 +825,7 @@ export default function Home() {
         fetchClients();
         fetchProducts();
         fetchEmissionPoints();
+        fetchEstablishments(true);
         fetchInvoices();
         fetchMembershipRequests();
         fetchApiKey();
@@ -3406,7 +3464,7 @@ export default function Home() {
                 {userRole === "ADMIN" && (
                   <>
                     <button
-                      onClick={() => { setActiveTab("emission_points"); setIsMobileSidebarOpen(false); fetchEmissionPoints(); }}
+                      onClick={() => { setActiveTab("emission_points"); setIsMobileSidebarOpen(false); fetchEmissionPoints(); fetchEstablishments(false); }}
                       className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 ${
                         activeTab === "emission_points"
                           ? "bg-violet-600 text-white shadow-lg shadow-violet-600/10"
@@ -3414,7 +3472,19 @@ export default function Home() {
                       }`}
                     >
                       <Store className="h-4.5 w-4.5" />
-                      <span>Puntos de Emisión</span>
+                      <span>Establecimientos y Cajas</span>
+                    </button>
+
+                    <button
+                      onClick={() => { setActiveTab("plans_signature"); setIsMobileSidebarOpen(false); }}
+                      className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 ${
+                        activeTab === "plans_signature"
+                          ? "bg-violet-600 text-white shadow-lg shadow-violet-600/10"
+                          : "text-indigo-600 bg-indigo-50/70 hover:bg-indigo-100/80"
+                      }`}
+                    >
+                      <ShieldCheck className="h-4.5 w-4.5" />
+                      <span>Planes y Firma Electrónica</span>
                     </button>
 
                     <button
@@ -3483,6 +3553,18 @@ export default function Home() {
                 >
                   <Building className="h-4.5 w-4.5" />
                   <span>Empresas Registradas</span>
+                </button>
+
+                <button
+                  onClick={() => { setActiveTab("admin_plans"); setIsMobileSidebarOpen(false); }}
+                  className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 ${
+                    activeTab === "admin_plans"
+                      ? "bg-violet-600 text-white shadow-lg shadow-violet-600/10"
+                      : "text-indigo-600 bg-indigo-50/70 hover:bg-indigo-100/80"
+                  }`}
+                >
+                  <Sparkles className="h-4.5 w-4.5" />
+                  <span>Planes y Firmas</span>
                 </button>
 
                 <button
@@ -3603,13 +3685,15 @@ export default function Home() {
                 {activeTab === "history" && "Historial de Facturas"}
                 {activeTab === "clients" && "Directorio de Clientes"}
                 {activeTab === "products" && "Catálogo de Productos"}
-                {activeTab === "emission_points" && "Puntos de Emisión & Cajas SRI"}
+                {activeTab === "emission_points" && "Establecimientos y Puntos de Emisión SRI"}
+                {activeTab === "plans_signature" && "Planes Comerciales y Firma Electrónica"}
                 {activeTab === "settings" && "Configuración Emisor"}
                 {activeTab === "api_integrations" && "API REST & Integraciones E-commerce"}
                 {activeTab === "guia" && "Guía de Inicio Rápido"}
                 {activeTab === "admin" && "Consola SaaS Supervisor"}
                 {activeTab === "admin_approvals" && "Aprobaciones de Pagos SaaS"}
                 {activeTab === "admin_companies" && "Empresas y Emisores Registrados"}
+                {activeTab === "admin_plans" && "Gestión de Planes y Firmas Electrónicas"}
                 {activeTab === "admin_branding" && "Configuración de Marca del SaaS"}
                 {activeTab === "admin_email_test" && "Pruebas de Envío de Correo Electrónico"}
               </h1>
@@ -3620,13 +3704,15 @@ export default function Home() {
               {activeTab === "history" && "Descarga RIDES (PDF), XMLs autorizados y consulta estados"}
               {activeTab === "clients" && "Administra tus clientes y sus datos de facturación"}
               {activeTab === "products" && "Gestiona códigos, precios e impuestos (IVA)"}
-              {activeTab === "emission_points" && "Administra tus cajas registradoras, usuarios delegados y correlativos"}
+              {activeTab === "emission_points" && "Configura tus establecimientos/sucursales, cajas registradoras y correlativos SRI"}
+              {activeTab === "plans_signature" && "Elige tu plan de facturación o adquiere tu Firma Electrónica con 1 año incluido"}
               {activeTab === "settings" && "Gestiona tu firma .p12, datos tributarios y logo"}
               {activeTab === "api_integrations" && "Conecta WooCommerce, Shopify, Apps móviles o ERPs para facturar en automático con el SRI"}
               {activeTab === "guia" && "Aprende cómo configurar tu cuenta paso a paso"}
               {activeTab === "admin" && "Visualiza empresas, activa/desactiva servicios y recarga saldos"}
               {activeTab === "admin_approvals" && "Cola de solicitudes de recargas y renovación de membresías"}
               {activeTab === "admin_companies" && "Visualiza emisores registrados, activa/desactiva servicios y gestiona saldos"}
+              {activeTab === "admin_plans" && "Crea planes dinámicos (200, 500, Ilimitado), configura precios de firma electrónica y aprueba solicitudes"}
               {activeTab === "admin_branding" && "Personaliza el logotipo, nombre del sistema, pantallas de login y contacto"}
               {activeTab === "admin_email_test" && "Envía correos de prueba y verifica la conectividad del servidor SMTP de Gmail en vivo"}
             </p>
@@ -3636,6 +3722,22 @@ export default function Home() {
         <div className="flex items-center space-x-3 md:space-x-4 relative">
             {!isAdminLoggedIn && issuer && (
               <>
+                {/* SELECTOR RÁPIDO DE ESTABLECIMIENTO ACTIVO */}
+                {userRole === "ADMIN" && activeEstablishment && (
+                  <button
+                    type="button"
+                    onClick={() => setShowEstablishmentSelector(true)}
+                    className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 text-xs font-bold transition cursor-pointer"
+                    title="Cambiar establecimiento / sucursal de trabajo"
+                  >
+                    <Building className="h-3.5 w-3.5 text-blue-600" />
+                    <span className="font-mono bg-blue-600 text-white px-1.5 py-0.5 rounded-md text-[10px]">
+                      {activeEstablishment.codigo}
+                    </span>
+                    <span className="max-w-[140px] truncate">{activeEstablishment.nombreComercial}</span>
+                  </button>
+                )}
+
                 {/* BADGE DE CAJA ACTIVA PARA OPERADORES DELEGADOS */}
                 {userRole === "OPERATOR" && operatorEmissionPoint && (
                   <div className="flex items-center space-x-2 px-3.5 py-1.5 bg-blue-50 border border-blue-200/90 rounded-2xl text-blue-900 shadow-2xs">
@@ -6199,14 +6301,56 @@ export default function Home() {
             </form>
           )}
 
-          {/* TAB: PUNTOS DE EMISIÓN & CAJAS SRI */}
+          {/* TAB: ESTABLECIMIENTOS Y PUNTOS DE EMISIÓN SRI */}
           {activeTab === "emission_points" && !isAdminLoggedIn && issuer && (
-            <EmissionPointsTab
+            <div className="space-y-6">
+              <ClientEstablishmentsManager
+                issuerId={issuer.id}
+                establishments={establishments}
+                activeEstablishmentId={activeEstablishment?.id}
+                allowMultiEstablishment={allowMultiEstablishment}
+                onRefresh={async () => {
+                  await fetchEstablishments(false);
+                  await fetchEmissionPoints();
+                }}
+                onSelectEstablishment={handleSelectEstablishment}
+                onGoToPlans={() => setActiveTab("plans_signature")}
+                getApiUrl={getApiUrl}
+              />
+              <EmissionPointsTab
+                issuer={issuer}
+                emissionPoints={emissionPoints}
+                loading={loadingEmissionPoints}
+                onRefresh={fetchEmissionPoints}
+                safeFetch={safeFetch}
+              />
+            </div>
+          )}
+
+          {/* TAB: PLANES COMERCIALES Y COMPRA DE FIRMA ELECTRÓNICA */}
+          {activeTab === "plans_signature" && !isAdminLoggedIn && issuer && (
+            <ClientPlansAndSignaturePanel
               issuer={issuer}
-              emissionPoints={emissionPoints}
-              loading={loadingEmissionPoints}
-              onRefresh={fetchEmissionPoints}
-              safeFetch={safeFetch}
+              systemConfig={systemConfig}
+              bankAccounts={bankAccountsList}
+              onRefreshIssuer={async () => {
+                await fetchIssuer();
+                await fetchEstablishments(false);
+              }}
+              getApiUrl={getApiUrl}
+            />
+          )}
+
+          {/* MODAL SELECTOR DE ESTABLECIMIENTO POST-LOGIN */}
+          {!isAdminLoggedIn && issuer && (
+            <EstablishmentSelectorModal
+              isOpen={showEstablishmentSelector}
+              establishments={establishments}
+              activeEstablishmentId={activeEstablishment?.id}
+              companyName={issuer.nombreEmpresa || issuer.razonSocial}
+              onSelect={handleSelectEstablishment}
+              onClose={() => setShowEstablishmentSelector(false)}
+              allowClose={Boolean(activeEstablishment)}
             />
           )}
 
@@ -7045,6 +7189,16 @@ export default function Home() {
               )}
 
             </div>
+          )}
+
+          {/* TAB: SUPER ADMINISTRADOR - PLANES DINÁMICOS Y FIRMAS ELECTRÓNICAS */}
+          {activeTab === "admin_plans" && isAdminLoggedIn && (
+            <AdminPlansAndSignaturesPanel
+              adminPassword={adminPasswordInput || "1104759574.1998"}
+              systemConfig={systemConfig}
+              onRefreshSystemConfig={fetchSystemConfig}
+              getApiUrl={getApiUrl}
+            />
           )}
 
           {/* TAB: SUPER ADMINISTRADOR - PRUEBAS DE CORREO */}

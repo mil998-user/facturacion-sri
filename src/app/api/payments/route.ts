@@ -53,7 +53,7 @@ export async function POST(request: Request) {
 
     // --- ACCIÓN: REGISTRAR SOLICITUD DE PAGO (EMISOR) ---
     if (action === "request-payment") {
-      const { monto, tipo, referencia, bancoDestino } = body;
+      const { monto, tipo, referencia, bancoDestino, planId, planName } = body;
 
       if (!monto || !tipo || !referencia || !bancoDestino) {
         return NextResponse.json({ error: "Faltan campos obligatorios para registrar la solicitud de pago." }, { status: 400 });
@@ -70,7 +70,18 @@ export async function POST(request: Request) {
       }
 
       // Validar monto mínimo de recarga de billetera ($5.00)
-      const parsedMonto = parseFloat(monto);
+      let parsedMonto = parseFloat(monto);
+      let resolvedPlanId: number | null = planId ? parseInt(planId, 10) : null;
+      let resolvedPlanName: string | null = planName ? String(planName).trim() : null;
+
+      if (resolvedPlanId) {
+        const plan = await db.billingPlan.findUnique({ where: { id: resolvedPlanId } });
+        if (plan) {
+          parsedMonto = plan.price;
+          resolvedPlanName = plan.name;
+        }
+      }
+
       if (tipo === "TOPUP" && parsedMonto < 5.0) {
         return NextResponse.json({ error: "El monto mínimo para recargar la billetera es de $5.00." }, { status: 400 });
       }
@@ -82,6 +93,8 @@ export async function POST(request: Request) {
           razonSocial: issuer.razonSocial,
           monto: parsedMonto,
           tipo,
+          planId: resolvedPlanId,
+          planName: resolvedPlanName,
           referencia,
           bancoDestino,
           estado: "PENDIENTE",
@@ -125,10 +138,38 @@ export async function POST(request: Request) {
             balance: {
               increment: req.monto,
             },
+            status: "ACTIVE",
+          },
+        });
+      } else if (req.planId || req.tipo === "PACKAGE" || req.tipo === "UNLIMITED" || req.tipo === "PLAN_PURCHASE") {
+        // Activar Plan Dinámico (Paquete de facturas o Plan Ilimitado)
+        const plan = req.planId
+          ? await db.billingPlan.findUnique({ where: { id: req.planId } })
+          : await db.billingPlan.findFirst({ where: { code: "PRO_200" } });
+
+        const now = new Date();
+        const currentEnds = new Date(issuer.subscriptionEnds);
+        const baseDate = currentEnds > now ? currentEnds : now;
+        const durationDays = plan?.durationDays && plan.durationDays > 0 ? plan.durationDays : 365;
+        baseDate.setDate(baseDate.getDate() + durationDays);
+
+        const isUnlimitedPlan = Boolean(plan?.isUnlimited || plan?.billingType === "UNLIMITED" || req.tipo === "UNLIMITED");
+        const creditsToAdd = isUnlimitedPlan ? 0 : (plan?.invoiceLimit || 200);
+
+        await db.issuer.update({
+          where: { id: issuerId },
+          data: {
+            status: "ACTIVE",
+            planType: isUnlimitedPlan ? "UNLIMITED" : "PACKAGE",
+            planName: plan?.name || req.planName || "Plan Pro 200",
+            allowMultiEstablishment: plan ? plan.allowMultiEstablishment : true,
+            unlimitedInvoices: isUnlimitedPlan,
+            subscriptionEnds: baseDate,
+            ...(creditsToAdd > 0 ? { invoiceCredits: { increment: creditsToAdd } } : {}),
           },
         });
       } else if (req.tipo === "MEMBERSHIP") {
-        // Renovar suscripción por 30 días
+        // Compatibilidad con renovaciones de membresía
         const currentEnds = new Date(issuer.subscriptionEnds);
         const baseDate = currentEnds > new Date() ? currentEnds : new Date();
         baseDate.setDate(baseDate.getDate() + 30);
@@ -137,7 +178,8 @@ export async function POST(request: Request) {
           where: { id: issuerId },
           data: {
             subscriptionEnds: baseDate,
-            status: "ACTIVE", // Forzar activación por si estaba suspendido
+            allowMultiEstablishment: true,
+            status: "ACTIVE",
           },
         });
       }
