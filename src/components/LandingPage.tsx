@@ -39,9 +39,13 @@ interface LandingPageProps {
     signaturePriceNatural1Y?: number;
     signaturePriceNatural2Y?: number;
     signaturePriceNatural3Y?: number;
+    signaturePriceNatural4Y?: number;
+    signaturePriceNatural5Y?: number;
     signaturePriceJuridica1Y?: number;
     signaturePriceJuridica2Y?: number;
     signaturePriceJuridica3Y?: number;
+    signaturePriceJuridica4Y?: number;
+    signaturePriceJuridica5Y?: number;
     signatureIncludedMonths?: number;
     signatureIncludedInvoices?: number;
   } | null;
@@ -71,7 +75,7 @@ const FAQS = [
   },
   {
     q: "¿Qué incluye la compra de la Firma Electrónica (.p12)?",
-    a: "Incluye el trámite de tu certificado digital (.p12) por 1, 2 o 3 años más 1 año completo de facturación electrónica en nuestra plataforma (activado de inmediato al aprobarse tu compra) y soporte para múltiples establecimientos.",
+    a: "Incluye el trámite de tu certificado digital (.p12) por 1, 2, 3, 4 o 5 años más 1 año completo de facturación electrónica en nuestra plataforma (activado de inmediato al aprobarse tu compra) y soporte para múltiples establecimientos.",
   },
   {
     q: "¿Qué diferencia hay entre Pago por Factura y el Plan Pro de $30?",
@@ -106,11 +110,15 @@ export default function LandingPage({ systemConfig }: LandingPageProps) {
       1: systemConfig?.signaturePriceNatural1Y ?? 25.0,
       2: systemConfig?.signaturePriceNatural2Y ?? 40.0,
       3: systemConfig?.signaturePriceNatural3Y ?? 55.0,
+      4: systemConfig?.signaturePriceNatural4Y ?? 70.0,
+      5: systemConfig?.signaturePriceNatural5Y ?? 85.0,
     },
     JURIDICA: {
       1: systemConfig?.signaturePriceJuridica1Y ?? 35.0,
       2: systemConfig?.signaturePriceJuridica2Y ?? 55.0,
       3: systemConfig?.signaturePriceJuridica3Y ?? 75.0,
+      4: systemConfig?.signaturePriceJuridica4Y ?? 95.0,
+      5: systemConfig?.signaturePriceJuridica5Y ?? 115.0,
     },
   };
 
@@ -183,7 +191,7 @@ export default function LandingPage({ systemConfig }: LandingPageProps) {
     setIsCheckoutOpen(true);
   };
 
-  const addSignatureToCart = (tipoPersona: "NATURAL" | "JURIDICA", vigenciaAnios: 1 | 2 | 3) => {
+  const addSignatureToCart = (tipoPersona: "NATURAL" | "JURIDICA", vigenciaAnios: 1 | 2 | 3 | 4 | 5) => {
     const price = sigPrices[tipoPersona][vigenciaAnios];
     const newItem: CartItem = {
       uid: `sig-${tipoPersona}-${vigenciaAnios}-${Date.now()}`,
@@ -493,59 +501,59 @@ export default function LandingPage({ systemConfig }: LandingPageProps) {
             </div>
           </div>
 
-          {/* 3 Tarjetas de Vigencia (1, 2 y 3 Años) */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {([1, 2, 3] as const).map((years) => {
+          {/* 5 Tarjetas de Vigencia (1 a 5 Años) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            {([1, 2, 3, 4, 5] as const).map((years) => {
               const price = sigPrices[sigTab][years];
-              const isPopular = years === 2;
+              const isPopular = years === 5;
               return (
                 <div
                   key={`${sigTab}-${years}`}
-                  className={`rounded-2xl p-6 flex flex-col justify-between transition bg-white ${
+                  className={`rounded-2xl p-5 flex flex-col justify-between transition bg-white ${
                     isPopular ? "border-2 border-zinc-950 shadow-sm" : "border border-zinc-200"
                   }`}
                 >
                   <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-zinc-500">
-                        {sigTab === "NATURAL" ? "Persona Natural" : "Persona Jurídica"}
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="text-[11px] font-medium text-zinc-500">
+                        {sigTab === "NATURAL" ? "Natural" : "Jurídica"}
                       </span>
                       {isPopular && (
-                        <span className="text-[10px] font-medium px-2.5 py-0.5 rounded-full bg-zinc-950 text-white">
+                        <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-zinc-950 text-white">
                           Mejor valor
                         </span>
                       )}
                     </div>
-                    <h3 className="text-lg font-semibold text-zinc-950 mt-1">
-                      Firma Electrónica · {years} {years === 1 ? "Año" : "Años"}
+                    <h3 className="text-base font-semibold text-zinc-950 mt-1">
+                      {years} {years === 1 ? "Año" : "Años"}
                     </h3>
 
-                    <div className="mt-5 pb-5 border-b border-zinc-100 flex items-baseline gap-1.5 tabular-nums">
-                      <span className="text-3xl font-semibold text-zinc-950 tracking-tight">
+                    <div className="mt-4 pb-4 border-b border-zinc-100 flex items-baseline gap-1 tabular-nums">
+                      <span className="text-2xl font-semibold text-zinc-950 tracking-tight">
                         ${price.toFixed(2)}
                       </span>
-                      <span className="text-xs text-zinc-500">pago único</span>
+                      <span className="text-[11px] text-zinc-500">único</span>
                     </div>
 
-                    <ul className="mt-5 space-y-2.5 text-xs text-zinc-600">
-                      <li className="flex items-start gap-2.5 font-medium text-zinc-900">
+                    <ul className="mt-4 space-y-2 text-[11px] text-zinc-600">
+                      <li className="flex items-start gap-2 font-medium text-zinc-900">
                         <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
                         <span>
-                          <strong>{sigIncludedMonths} meses de facturación incluidos</strong> (
-                          {sigIncludedInvoices <= 0 ? "ilimitada" : `${sigIncludedInvoices} facturas`})
+                          <strong>{sigIncludedMonths} meses facturación</strong> (
+                          {sigIncludedInvoices <= 0 ? "ilimitada" : `${sigIncludedInvoices} fact.`})
                         </span>
                       </li>
-                      <li className="flex items-start gap-2.5">
+                      <li className="flex items-start gap-2">
                         <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                        <span>Activación inmediata al aprobarse la compra</span>
+                        <span>Activación inmediata</span>
                       </li>
-                      <li className="flex items-start gap-2.5">
+                      <li className="flex items-start gap-2">
                         <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                        <span>Certificado digital .p12 válido para SRI Ecuador ({years} {years === 1 ? "año" : "años"})</span>
+                        <span>Certificado .p12 SRI ({years} {years === 1 ? "año" : "años"})</span>
                       </li>
-                      <li className="flex items-start gap-2.5">
+                      <li className="flex items-start gap-2">
                         <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                        <span>Múltiples establecimientos y soporte técnico prioritario</span>
+                        <span>Multi-establecimiento</span>
                       </li>
                     </ul>
                   </div>
@@ -553,14 +561,14 @@ export default function LandingPage({ systemConfig }: LandingPageProps) {
                   <button
                     type="button"
                     onClick={() => addSignatureToCart(sigTab, years)}
-                    className={`mt-6 w-full py-2.5 px-4 rounded-xl text-xs font-medium inline-flex items-center justify-center gap-2 transition cursor-pointer ${
+                    className={`mt-5 w-full py-2.5 px-3 rounded-xl text-xs font-medium inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
                       isPopular
                         ? "bg-zinc-950 hover:bg-zinc-800 text-white"
                         : "bg-white hover:bg-zinc-50 text-zinc-950 border border-zinc-300"
                     }`}
                   >
                     <ShoppingCart className="w-3.5 h-3.5" />
-                    <span>Comprar Firma + 1 Año</span>
+                    <span>Comprar</span>
                   </button>
                 </div>
               );

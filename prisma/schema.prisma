@@ -84,13 +84,17 @@ model SystemConfig {
   monthlyPlanFee          Float    @default(30.0) // Precio de referencia Plan Pro ($30.00)
   packagePlanInvoices     Int      @default(200)  // Cupo por defecto Plan Pro (200 facturas)
 
-  // Precios de Firma Electrónica (Diferenciados: Natural / Jurídica x 1, 2 y 3 años)
+  // Precios de Firma Electrónica (Diferenciados: Natural / Jurídica x 1 a 5 años)
   signaturePriceNatural1Y  Float   @default(25.0)
   signaturePriceNatural2Y  Float   @default(40.0)
   signaturePriceNatural3Y  Float   @default(55.0)
+  signaturePriceNatural4Y  Float   @default(70.0)
+  signaturePriceNatural5Y  Float   @default(85.0)
   signaturePriceJuridica1Y Float   @default(35.0)
   signaturePriceJuridica2Y Float   @default(55.0)
   signaturePriceJuridica3Y Float   @default(75.0)
+  signaturePriceJuridica4Y Float   @default(95.0)
+  signaturePriceJuridica5Y Float   @default(115.0)
   signatureIncludedMonths  Int     @default(12)   // 1 año de facturación incluido
   signatureIncludedInvoices Int    @default(200)  // Cupo configurable de facturas (0 = ilimitado)
 

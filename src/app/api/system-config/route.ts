@@ -48,9 +48,13 @@ export async function GET() {
       signaturePriceNatural1Y: config.signaturePriceNatural1Y ?? 25.0,
       signaturePriceNatural2Y: config.signaturePriceNatural2Y ?? 40.0,
       signaturePriceNatural3Y: config.signaturePriceNatural3Y ?? 55.0,
+      signaturePriceNatural4Y: config.signaturePriceNatural4Y ?? 70.0,
+      signaturePriceNatural5Y: config.signaturePriceNatural5Y ?? 85.0,
       signaturePriceJuridica1Y: config.signaturePriceJuridica1Y ?? 35.0,
       signaturePriceJuridica2Y: config.signaturePriceJuridica2Y ?? 55.0,
       signaturePriceJuridica3Y: config.signaturePriceJuridica3Y ?? 75.0,
+      signaturePriceJuridica4Y: config.signaturePriceJuridica4Y ?? 95.0,
+      signaturePriceJuridica5Y: config.signaturePriceJuridica5Y ?? 115.0,
       signatureIncludedMonths: config.signatureIncludedMonths ?? 12,
       signatureIncludedInvoices: config.signatureIncludedInvoices ?? 200,
       googleUserEmail: "lojafacec@gmail.com",
@@ -96,9 +100,13 @@ export async function POST(request: Request) {
       signaturePriceNatural1Y,
       signaturePriceNatural2Y,
       signaturePriceNatural3Y,
+      signaturePriceNatural4Y,
+      signaturePriceNatural5Y,
       signaturePriceJuridica1Y,
       signaturePriceJuridica2Y,
       signaturePriceJuridica3Y,
+      signaturePriceJuridica4Y,
+      signaturePriceJuridica5Y,
       signatureIncludedMonths,
       signatureIncludedInvoices,
     } = body;
@@ -137,9 +145,13 @@ export async function POST(request: Request) {
     if (signaturePriceNatural1Y !== undefined) dataToSave.signaturePriceNatural1Y = Math.max(0, parseFloat(signaturePriceNatural1Y) || 25.0);
     if (signaturePriceNatural2Y !== undefined) dataToSave.signaturePriceNatural2Y = Math.max(0, parseFloat(signaturePriceNatural2Y) || 40.0);
     if (signaturePriceNatural3Y !== undefined) dataToSave.signaturePriceNatural3Y = Math.max(0, parseFloat(signaturePriceNatural3Y) || 55.0);
+    if (signaturePriceNatural4Y !== undefined) dataToSave.signaturePriceNatural4Y = Math.max(0, parseFloat(signaturePriceNatural4Y) || 70.0);
+    if (signaturePriceNatural5Y !== undefined) dataToSave.signaturePriceNatural5Y = Math.max(0, parseFloat(signaturePriceNatural5Y) || 85.0);
     if (signaturePriceJuridica1Y !== undefined) dataToSave.signaturePriceJuridica1Y = Math.max(0, parseFloat(signaturePriceJuridica1Y) || 35.0);
     if (signaturePriceJuridica2Y !== undefined) dataToSave.signaturePriceJuridica2Y = Math.max(0, parseFloat(signaturePriceJuridica2Y) || 55.0);
     if (signaturePriceJuridica3Y !== undefined) dataToSave.signaturePriceJuridica3Y = Math.max(0, parseFloat(signaturePriceJuridica3Y) || 75.0);
+    if (signaturePriceJuridica4Y !== undefined) dataToSave.signaturePriceJuridica4Y = Math.max(0, parseFloat(signaturePriceJuridica4Y) || 95.0);
+    if (signaturePriceJuridica5Y !== undefined) dataToSave.signaturePriceJuridica5Y = Math.max(0, parseFloat(signaturePriceJuridica5Y) || 115.0);
     if (signatureIncludedMonths !== undefined) dataToSave.signatureIncludedMonths = Math.max(1, parseInt(signatureIncludedMonths, 10) || 12);
     if (signatureIncludedInvoices !== undefined) dataToSave.signatureIncludedInvoices = Math.max(0, parseInt(signatureIncludedInvoices, 10) || 0);
 

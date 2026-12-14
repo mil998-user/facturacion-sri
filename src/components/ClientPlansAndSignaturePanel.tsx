@@ -73,7 +73,7 @@ export function ClientPlansAndSignaturePanel({
   const [payFeedback, setPayFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   const [sigTipo, setSigTipo] = useState<"NATURAL" | "JURIDICA">("NATURAL");
-  const [sigYears, setSigYears] = useState<1 | 2 | 3>(1);
+  const [sigYears, setSigYears] = useState<1 | 2 | 3 | 4 | 5>(1);
   const [sigForm, setSigForm] = useState({
     nombreSolicitante: `${issuer?.nombres || ""} ${issuer?.apellidos || ""}`.trim() || issuer?.razonSocial || "",
     cedulaSolicitante: (issuer?.ruc || "").slice(0, 10),
@@ -115,12 +115,16 @@ export function ClientPlansAndSignaturePanel({
     }
   }, [issuer?.id, bankAccounts?.length]);
 
-  const getSignaturePrice = (tipo: "NATURAL" | "JURIDICA", years: 1 | 2 | 3) => {
+  const getSignaturePrice = (tipo: "NATURAL" | "JURIDICA", years: 1 | 2 | 3 | 4 | 5) => {
     if (tipo === "JURIDICA") {
+      if (years === 5) return systemConfig?.signaturePriceJuridica5Y ?? 115;
+      if (years === 4) return systemConfig?.signaturePriceJuridica4Y ?? 95;
       if (years === 3) return systemConfig?.signaturePriceJuridica3Y ?? 75;
       if (years === 2) return systemConfig?.signaturePriceJuridica2Y ?? 55;
       return systemConfig?.signaturePriceJuridica1Y ?? 35;
     }
+    if (years === 5) return systemConfig?.signaturePriceNatural5Y ?? 85;
+    if (years === 4) return systemConfig?.signaturePriceNatural4Y ?? 70;
     if (years === 3) return systemConfig?.signaturePriceNatural3Y ?? 55;
     if (years === 2) return systemConfig?.signaturePriceNatural2Y ?? 40;
     return systemConfig?.signaturePriceNatural1Y ?? 25;
@@ -538,8 +542,8 @@ export function ClientPlansAndSignaturePanel({
 
             <div>
               <label className="block text-xs font-medium text-zinc-700 mb-2">2. Vigencia</label>
-              <div className="grid grid-cols-3 gap-2.5 tabular-nums">
-                {([1, 2, 3] as const).map((yr) => (
+              <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 tabular-nums">
+                {([1, 2, 3, 4, 5] as const).map((yr) => (
                   <button
                     key={yr}
                     type="button"

@@ -6,14 +6,24 @@ function resolveSignaturePrice(
     signaturePriceNatural1Y: number;
     signaturePriceNatural2Y: number;
     signaturePriceNatural3Y: number;
+    signaturePriceNatural4Y: number;
+    signaturePriceNatural5Y: number;
     signaturePriceJuridica1Y: number;
     signaturePriceJuridica2Y: number;
     signaturePriceJuridica3Y: number;
+    signaturePriceJuridica4Y: number;
+    signaturePriceJuridica5Y: number;
   } | null,
   tipoPersona: string,
   vigenciaAnios: number
 ) {
   const isJuridica = tipoPersona === "JURIDICA";
+  if (vigenciaAnios === 5) {
+    return isJuridica ? (config?.signaturePriceJuridica5Y ?? 115.0) : (config?.signaturePriceNatural5Y ?? 85.0);
+  }
+  if (vigenciaAnios === 4) {
+    return isJuridica ? (config?.signaturePriceJuridica4Y ?? 95.0) : (config?.signaturePriceNatural4Y ?? 70.0);
+  }
   if (vigenciaAnios === 3) {
     return isJuridica ? (config?.signaturePriceJuridica3Y ?? 75.0) : (config?.signaturePriceNatural3Y ?? 55.0);
   }
@@ -107,7 +117,7 @@ export async function POST(request: Request) {
       }
 
       const sysConfig = await db.systemConfig.findFirst();
-      const years = [1, 2, 3].includes(parseInt(vigenciaAnios, 10)) ? parseInt(vigenciaAnios, 10) : 1;
+      const years = [1, 2, 3, 4, 5].includes(parseInt(vigenciaAnios, 10)) ? parseInt(vigenciaAnios, 10) : 1;
       const personType = tipoPersona === "JURIDICA" ? "JURIDICA" : "NATURAL";
       const monto = resolveSignaturePrice(sysConfig, personType, years);
 

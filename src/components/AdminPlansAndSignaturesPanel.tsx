@@ -55,9 +55,13 @@ export function AdminPlansAndSignaturesPanel({
     signaturePriceNatural1Y: String(systemConfig?.signaturePriceNatural1Y ?? 25.0),
     signaturePriceNatural2Y: String(systemConfig?.signaturePriceNatural2Y ?? 40.0),
     signaturePriceNatural3Y: String(systemConfig?.signaturePriceNatural3Y ?? 55.0),
+    signaturePriceNatural4Y: String(systemConfig?.signaturePriceNatural4Y ?? 70.0),
+    signaturePriceNatural5Y: String(systemConfig?.signaturePriceNatural5Y ?? 85.0),
     signaturePriceJuridica1Y: String(systemConfig?.signaturePriceJuridica1Y ?? 35.0),
     signaturePriceJuridica2Y: String(systemConfig?.signaturePriceJuridica2Y ?? 55.0),
     signaturePriceJuridica3Y: String(systemConfig?.signaturePriceJuridica3Y ?? 75.0),
+    signaturePriceJuridica4Y: String(systemConfig?.signaturePriceJuridica4Y ?? 95.0),
+    signaturePriceJuridica5Y: String(systemConfig?.signaturePriceJuridica5Y ?? 115.0),
     signatureIncludedMonths: String(systemConfig?.signatureIncludedMonths ?? 12),
     signatureIncludedInvoices: String(systemConfig?.signatureIncludedInvoices ?? 200),
   });
@@ -92,9 +96,13 @@ export function AdminPlansAndSignaturesPanel({
         signaturePriceNatural1Y: String(systemConfig.signaturePriceNatural1Y ?? 25.0),
         signaturePriceNatural2Y: String(systemConfig.signaturePriceNatural2Y ?? 40.0),
         signaturePriceNatural3Y: String(systemConfig.signaturePriceNatural3Y ?? 55.0),
+        signaturePriceNatural4Y: String(systemConfig.signaturePriceNatural4Y ?? 70.0),
+        signaturePriceNatural5Y: String(systemConfig.signaturePriceNatural5Y ?? 85.0),
         signaturePriceJuridica1Y: String(systemConfig.signaturePriceJuridica1Y ?? 35.0),
         signaturePriceJuridica2Y: String(systemConfig.signaturePriceJuridica2Y ?? 55.0),
         signaturePriceJuridica3Y: String(systemConfig.signaturePriceJuridica3Y ?? 75.0),
+        signaturePriceJuridica4Y: String(systemConfig.signaturePriceJuridica4Y ?? 95.0),
+        signaturePriceJuridica5Y: String(systemConfig.signaturePriceJuridica5Y ?? 115.0),
         signatureIncludedMonths: String(systemConfig.signatureIncludedMonths ?? 12),
         signatureIncludedInvoices: String(systemConfig.signatureIncludedInvoices ?? 200),
       });
@@ -508,11 +516,13 @@ export function AdminPlansAndSignaturesPanel({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-4 space-y-3">
               <h4 className="font-semibold text-zinc-900 text-sm">Persona Natural (USD)</h4>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
                 {[
                   { label: "1 año", key: "signaturePriceNatural1Y" as const },
                   { label: "2 años", key: "signaturePriceNatural2Y" as const },
                   { label: "3 años", key: "signaturePriceNatural3Y" as const },
+                  { label: "4 años", key: "signaturePriceNatural4Y" as const },
+                  { label: "5 años", key: "signaturePriceNatural5Y" as const },
                 ].map((item) => (
                   <div key={item.key}>
                     <label className="block text-[11px] font-medium text-zinc-600 mb-1">{item.label}</label>
@@ -530,11 +540,13 @@ export function AdminPlansAndSignaturesPanel({
 
             <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-4 space-y-3">
               <h4 className="font-semibold text-zinc-900 text-sm">Persona Jurídica (USD)</h4>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
                 {[
                   { label: "1 año", key: "signaturePriceJuridica1Y" as const },
                   { label: "2 años", key: "signaturePriceJuridica2Y" as const },
                   { label: "3 años", key: "signaturePriceJuridica3Y" as const },
+                  { label: "4 años", key: "signaturePriceJuridica4Y" as const },
+                  { label: "5 años", key: "signaturePriceJuridica5Y" as const },
                 ].map((item) => (
                   <div key={item.key}>
                     <label className="block text-[11px] font-medium text-zinc-600 mb-1">{item.label}</label>

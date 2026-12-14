@@ -26,7 +26,7 @@ export interface CartItem {
   planId?: number;
   amount?: number;
   tipoPersona?: "NATURAL" | "JURIDICA";
-  vigenciaAnios?: 1 | 2 | 3;
+  vigenciaAnios?: 1 | 2 | 3 | 4 | 5;
 }
 
 interface BankAccount {
