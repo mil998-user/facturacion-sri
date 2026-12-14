@@ -36,6 +36,7 @@ export function PdfSignerWorkspace({ issuer, getApiUrl }: Props) {
   const [pdfDocProxy, setPdfDocProxy] = useState<any>(null);
   const [numPages, setNumPages] = useState<number>(0);
   const [currentPage, setCurrentPage] = useState<number>(1);
+  const [scale, setScale] = useState<number>(1.0);
   const [renderingPage, setRenderingPage] = useState<boolean>(false);
 
   const [mode, setMode] = useState<"single" | "multiple">("single");
@@ -108,7 +109,7 @@ export function PdfSignerWorkspace({ issuer, getApiUrl }: Props) {
       setRenderingPage(true);
       try {
         const page = await pdfDocProxy.getPage(currentPage);
-        const viewport = page.getViewport({ scale: 1.35 });
+        const viewport = page.getViewport({ scale });
         const canvas = canvasRef.current;
         if (!canvas || cancelled) return;
         const ctx = canvas.getContext("2d");
@@ -128,14 +129,14 @@ export function PdfSignerWorkspace({ issuer, getApiUrl }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [pdfDocProxy, currentPage]);
+  }, [pdfDocProxy, currentPage, scale]);
 
-  // Colocar firma haciendo clic directo sobre la hoja
+  // Colocar firma haciendo clic directo sobre la hoja (soporta desde el borde superior hasta el borde inferior)
   const handleCanvasClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!overlayRef.current) return;
     const rect = overlayRef.current.getBoundingClientRect();
-    const xPct = Math.max(0.08, Math.min(0.92, (e.clientX - rect.left) / rect.width));
-    const yPct = Math.max(0.06, Math.min(0.94, (e.clientY - rect.top) / rect.height));
+    const xPct = Math.max(0.05, Math.min(0.95, (e.clientX - rect.left) / rect.width));
+    const yPct = Math.max(0.03, Math.min(0.97, (e.clientY - rect.top) / rect.height));
 
     const newStamp: Placement = {
       id: `sig-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -365,27 +366,49 @@ export function PdfSignerWorkspace({ issuer, getApiUrl }: Props) {
                 </button>
               </div>
 
-              {/* Navegación de hojas */}
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  disabled={currentPage <= 1}
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  className="p-1.5 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-100 disabled:opacity-40 cursor-pointer"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <span className="text-xs font-medium text-zinc-700 px-2 tabular-nums">
-                  Hoja {currentPage} de {numPages}
-                </span>
-                <button
-                  type="button"
-                  disabled={currentPage >= numPages}
-                  onClick={() => setCurrentPage((p) => Math.min(numPages, p + 1))}
-                  className="p-1.5 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-100 disabled:opacity-40 cursor-pointer"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
+              {/* Zoom y Navegación de hojas */}
+              <div className="flex items-center gap-3">
+                <div className="flex items-center gap-1 bg-white border border-zinc-200 rounded-lg px-1.5 py-0.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setScale((s) => Math.max(0.6, Number((s - 0.15).toFixed(2))))}
+                    className="px-1.5 py-0.5 hover:bg-zinc-100 rounded font-bold text-zinc-700 cursor-pointer"
+                    title="Alejar para ver hoja completa"
+                  >
+                    −
+                  </button>
+                  <span className="px-1 font-mono text-zinc-600 tabular-nums">{Math.round(scale * 100)}%</span>
+                  <button
+                    type="button"
+                    onClick={() => setScale((s) => Math.min(1.6, Number((s + 0.15).toFixed(2))))}
+                    className="px-1.5 py-0.5 hover:bg-zinc-100 rounded font-bold text-zinc-700 cursor-pointer"
+                    title="Acercar"
+                  >
+                    +
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={currentPage <= 1}
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    className="p-1.5 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-100 disabled:opacity-40 cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <span className="text-xs font-medium text-zinc-700 px-2 tabular-nums">
+                    Hoja {currentPage} de {numPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={currentPage >= numPages}
+                    onClick={() => setCurrentPage((p) => Math.min(numPages, p + 1))}
+                    className="p-1.5 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-100 disabled:opacity-40 cursor-pointer"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -399,14 +422,14 @@ export function PdfSignerWorkspace({ issuer, getApiUrl }: Props) {
               </span>
             </div>
 
-            {/* Lienzo del PDF con overlay interactivo */}
-            <div className="p-4 bg-zinc-100 flex justify-center overflow-auto max-h-[75vh]">
+            {/* Lienzo del PDF con overlay exacto 1:1 (permite bajar y firmar hasta el final de la hoja) */}
+            <div className="p-6 bg-zinc-100 overflow-auto max-h-[80vh]">
               <div
                 ref={overlayRef}
                 onClick={handleCanvasClick}
-                className="relative inline-block shadow-lg bg-white cursor-crosshair select-none"
+                className="relative w-fit h-fit mx-auto shadow-lg bg-white cursor-crosshair select-none"
               >
-                <canvas ref={canvasRef} className="block max-w-full h-auto" />
+                <canvas ref={canvasRef} className="block" />
 
                 {renderingPage && (
                   <div className="absolute inset-0 bg-white/60 flex items-center justify-center text-xs text-zinc-600">
