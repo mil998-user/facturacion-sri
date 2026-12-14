@@ -6,6 +6,9 @@ import { EstablishmentSelectorModal, type EstablishmentItem } from "@/components
 import { ClientEstablishmentsManager } from "@/components/ClientEstablishmentsManager";
 import { ClientPlansAndSignaturePanel } from "@/components/ClientPlansAndSignaturePanel";
 import { AdminPlansAndSignaturesPanel } from "@/components/AdminPlansAndSignaturesPanel";
+import { GUIDED_TOURS, type GuidedTour, type TourCheckKey } from "@/lib/guidedTours";
+import { GuidedTourOverlay } from "@/components/GuidedTourOverlay";
+import { TutorialsHub } from "@/components/TutorialsHub";
 import {
   FileText,
   Users,
@@ -328,6 +331,54 @@ export default function Home() {
     }
     setShowEstablishmentSelector(false);
     fetchEmissionPoints();
+  };
+
+  // --- ESTADOS DE TUTORIALES INTERACTIVOS GUIADOS ---
+  const [activeTour, setActiveTour] = useState<GuidedTour | null>(null);
+  const [activeTourStep, setActiveTourStep] = useState<number>(0);
+  const [completedTourIds, setCompletedTourIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const key = isAdminLoggedIn ? "lojafac_tours_done_admin" : `lojafac_tours_done_${activeIssuerId || "guest"}`;
+    try {
+      const saved = JSON.parse(localStorage.getItem(key) || "[]");
+      if (Array.isArray(saved)) setCompletedTourIds(saved);
+    } catch {
+      setCompletedTourIds([]);
+    }
+  }, [activeIssuerId, isAdminLoggedIn]);
+
+  const tourProgressChecks: Record<TourCheckKey, boolean> = {
+    hasSignature: Boolean(issuer?.firmaElectronica),
+    hasEstablishment: establishments.length > 0,
+    hasProducts: products.length > 0,
+    hasClients: clients.length > 0,
+    hasInvoices: invoices.length > 0,
+  };
+
+  const handleStartTour = (tour: GuidedTour, startStep = 0) => {
+    setActiveTour(tour);
+    setActiveTourStep(startStep);
+    setIsMobileSidebarOpen(false);
+  };
+
+  const handleCompleteTour = (tourId: string) => {
+    const next = Array.from(new Set([...completedTourIds, tourId]));
+    setCompletedTourIds(next);
+    if (typeof window !== "undefined") {
+      const key = isAdminLoggedIn ? "lojafac_tours_done_admin" : `lojafac_tours_done_${activeIssuerId || "guest"}`;
+      localStorage.setItem(key, JSON.stringify(next));
+    }
+    setActiveTour(null);
+    setActiveTourStep(0);
+  };
+
+  const handleLaunchContextualTour = () => {
+    const audience = isAdminLoggedIn ? "admin" : "client";
+    const pool = GUIDED_TOURS.filter((t) => t.audience === audience);
+    const match = pool.find((t) => t.recommendedTabs?.includes(activeTab)) || pool[0];
+    if (match) handleStartTour(match, 0);
   };
 
   // Punto de Emisión Activo actual (para barra superior, POS y emisión)
@@ -3402,6 +3453,7 @@ export default function Home() {
                 )}
 
                 <button
+                  data-tour="tab-pos"
                   onClick={() => { setActiveTab("pos"); setIsMobileSidebarOpen(false); }}
                   className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 ${
                     activeTab === "pos"
@@ -3414,6 +3466,7 @@ export default function Home() {
                 </button>
 
                 <button
+                  data-tour="tab-billing"
                   onClick={() => { setActiveTab("billing"); setIsMobileSidebarOpen(false); }}
                   className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 ${
                     activeTab === "billing"
@@ -3426,6 +3479,7 @@ export default function Home() {
                 </button>
 
                 <button
+                  data-tour="tab-products"
                   onClick={() => { setActiveTab("products"); setIsMobileSidebarOpen(false); }}
                   className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 ${
                     activeTab === "products"
@@ -3438,6 +3492,7 @@ export default function Home() {
                 </button>
 
                 <button
+                  data-tour="tab-clients"
                   onClick={() => { setActiveTab("clients"); setIsMobileSidebarOpen(false); }}
                   className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 ${
                     activeTab === "clients"
@@ -3450,6 +3505,7 @@ export default function Home() {
                 </button>
 
                 <button
+                  data-tour="tab-history"
                   onClick={() => { setActiveTab("history"); setIsMobileSidebarOpen(false); }}
                   className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 ${
                     activeTab === "history"
@@ -3464,6 +3520,7 @@ export default function Home() {
                 {userRole === "ADMIN" && (
                   <>
                     <button
+                      data-tour="tab-emission-points"
                       onClick={() => { setActiveTab("emission_points"); setIsMobileSidebarOpen(false); fetchEmissionPoints(); fetchEstablishments(false); }}
                       className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-[13px] font-medium transition-colors ${
                         activeTab === "emission_points"
@@ -3476,6 +3533,7 @@ export default function Home() {
                     </button>
 
                     <button
+                      data-tour="tab-plans"
                       onClick={() => { setActiveTab("plans_signature"); setIsMobileSidebarOpen(false); }}
                       className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-[13px] font-medium transition-colors ${
                         activeTab === "plans_signature"
@@ -3488,6 +3546,7 @@ export default function Home() {
                     </button>
 
                     <button
+                      data-tour="tab-settings"
                       onClick={() => { setActiveTab("settings"); setIsMobileSidebarOpen(false); }}
                       className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 ${
                         activeTab === "settings"
@@ -3500,6 +3559,7 @@ export default function Home() {
                     </button>
 
                     <button
+                      data-tour="tab-api"
                       onClick={() => { setActiveTab("api_integrations"); setIsMobileSidebarOpen(false); fetchApiKey(); }}
                       className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 ${
                         activeTab === "api_integrations"
@@ -3520,7 +3580,7 @@ export default function Home() {
                       }`}
                     >
                       <HelpCircle className="h-4.5 w-4.5" />
-                      <span>Guía de Inicio Rápido</span>
+                      <span>Tutoriales Guiados</span>
                     </button>
                   </>
                 )}
@@ -3532,6 +3592,7 @@ export default function Home() {
                 </p>
 
                 <button
+                  data-tour="tab-admin-approvals"
                   onClick={() => { setActiveTab("admin_approvals"); setIsMobileSidebarOpen(false); }}
                   className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 ${
                     activeTab === "admin_approvals"
@@ -3544,6 +3605,7 @@ export default function Home() {
                 </button>
 
                 <button
+                  data-tour="tab-admin-companies"
                   onClick={() => { setActiveTab("admin_companies"); setIsMobileSidebarOpen(false); }}
                   className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 ${
                     activeTab === "admin_companies"
@@ -3556,6 +3618,7 @@ export default function Home() {
                 </button>
 
                 <button
+                  data-tour="tab-admin-plans"
                   onClick={() => { setActiveTab("admin_plans"); setIsMobileSidebarOpen(false); }}
                   className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-[13px] font-medium transition-colors ${
                     activeTab === "admin_plans"
@@ -3720,12 +3783,24 @@ export default function Home() {
         </div>
         
         <div className="flex items-center space-x-3 md:space-x-4 relative">
+            {/* BOTÓN RÁPIDO DE TUTORIAL GUIADO CONTEXTUAL */}
+            <button
+              type="button"
+              onClick={handleLaunchContextualTour}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-zinc-50 border border-zinc-200 text-zinc-700 hover:text-zinc-950 text-xs font-medium shadow-2xs transition cursor-pointer"
+              title="Iniciar tutorial guiado de esta pantalla"
+            >
+              <HelpCircle className="h-3.5 w-3.5 text-emerald-600" />
+              <span className="hidden md:inline">Tutorial</span>
+            </button>
+
             {!isAdminLoggedIn && issuer && (
               <>
                 {/* SELECTOR RÁPIDO DE ESTABLECIMIENTO ACTIVO */}
                 {userRole === "ADMIN" && activeEstablishment && (
                   <button
                     type="button"
+                    data-tour="establishment-switcher"
                     onClick={() => setShowEstablishmentSelector(true)}
                     className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white hover:bg-zinc-50 border border-zinc-200 text-zinc-800 text-xs font-medium shadow-2xs transition cursor-pointer"
                     title="Cambiar establecimiento / sucursal de trabajo"
@@ -6306,7 +6381,7 @@ export default function Home() {
 
           {/* TAB: ESTABLECIMIENTOS Y PUNTOS DE EMISIÓN SRI */}
           {activeTab === "emission_points" && !isAdminLoggedIn && issuer && (
-            <div className="space-y-6">
+            <div className="space-y-6" data-tour="establishments-panel">
               <ClientEstablishmentsManager
                 issuerId={issuer.id}
                 issuer={issuer}
@@ -6360,8 +6435,33 @@ export default function Home() {
             />
           )}
 
-          {/* TAB: GUÍA DE INICIO (GUIDE) */}
+          {/* MOTOR GLOBAL DE TUTORIALES INTERACTIVOS GUIADOS */}
+          <GuidedTourOverlay
+            tour={activeTour}
+            stepIndex={activeTourStep}
+            onStepChange={setActiveTourStep}
+            onClose={() => {
+              setActiveTour(null);
+              setActiveTourStep(0);
+            }}
+            onComplete={handleCompleteTour}
+            onNavigateTab={(tab) => setActiveTab(tab as Tab)}
+            progressChecks={tourProgressChecks}
+          />
+
+          {/* TAB: TUTORIALES GUIADOS INTERACTIVOS */}
           {activeTab === "guia" && (
+            <div className="space-y-8 animate-fade-in">
+              <TutorialsHub
+                audience={isAdminLoggedIn ? "admin" : "client"}
+                completedTourIds={completedTourIds}
+                progressChecks={tourProgressChecks}
+                onStartTour={handleStartTour}
+              />
+            </div>
+          )}
+
+          {false && activeTab === "guia" && (
             <div className="max-w-4xl mx-auto space-y-8 animate-fade-in">
               <div className="text-center">
                 <h2 className="text-2xl font-bold text-slate-800">Guía de Inicio Rápido</h2>
