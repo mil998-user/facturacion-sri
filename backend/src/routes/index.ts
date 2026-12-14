@@ -4,6 +4,7 @@ import * as ClientsController from "../controllers/clients.controller.js";
 import * as ProductsController from "../controllers/products.controller.js";
 import * as IssuersController from "../controllers/issuers.controller.js";
 import * as SystemController from "../controllers/system.controller.js";
+import * as ExportDbController from "../controllers/export-db.controller.js";
 import { extractIssuerContext, requireApiKey } from "../middlewares/auth.middleware.js";
 
 export const router = Router();
@@ -47,6 +48,7 @@ router.get("/system-config", SystemController.getSystemConfig);
 router.post("/system-config", SystemController.updateSystemConfig);
 router.get("/bank-accounts", SystemController.getBankAccounts);
 router.post("/admin/test-email", SystemController.testEmail);
+router.get("/admin/export-db", ExportDbController.exportDatabase);
 
 // --- API PÚBLICA ECOMMERCE (v1) ---
 router.post("/v1/invoices", requireApiKey, InvoicesController.createInvoice);

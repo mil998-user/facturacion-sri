@@ -21,12 +21,17 @@ despliegue_nube2/
 # database & local backups
 *.db
 *.sqlite
+*.sql
 dev.db
 prisma/dev.db
+sqlite_backup.json
 legacy_php/
 
 # scratch & temp
 scratch/
+test_*.js
+export_pg_dump.js
+*.tmp*
 
 # misc
 .DS_Store
@@ -40,6 +45,7 @@ yarn-debug.log*
 .env
 .env*
 !.env.example
+!.env.production.example
 
 # vercel
 .vercel

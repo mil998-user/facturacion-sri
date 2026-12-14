@@ -1,44 +1,92 @@
-version: "3.8"
-
 services:
-  # Backend API REST SRI
-  backend:
-    build:
-      context: .
-      dockerfile: Dockerfile.backend
-    container_name: lojafac-backend
-    restart: always
+  # ============================================================================
+  # PostgreSQL opcional en Docker (solo se levanta con: docker compose --profile with-db up -d)
+  # Si ya tienes PostgreSQL en tu VPS o en otro contenedor, usa: docker compose up -d --build
+  # ============================================================================
+  postgres:
+    image: postgres:16-alpine
+    container_name: lojafac-postgres
+    profiles: ["with-db"]
+    restart: unless-stopped
     environment:
-      - NODE_ENV=production
-      - PORT=4000
+      - POSTGRES_DB=${POSTGRES_DB:-facturacion_sri}
+      - POSTGRES_USER=${POSTGRES_USER:-lojafac}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-cambiar_password_seguro}
       - TZ=America/Guayaquil
-      - DATABASE_URL=${DATABASE_URL}
-      - DIRECT_URL=${DIRECT_URL}
-      - JWT_SECRET=${JWT_SECRET:-super_secret_jwt_lojafac_2026}
-      - CORS_ORIGIN=${CORS_ORIGIN:-*}
-      - SMTP_HOST=${SMTP_HOST:-smtp.gmail.com}
-      - SMTP_PORT=${SMTP_PORT:-465}
-      - SMTP_SECURE=${SMTP_SECURE:-true}
-      - SMTP_USER=${SMTP_USER}
-      - SMTP_PASS=${SMTP_PASS}
     ports:
-      - "4000:4000"
+      - "5432:5432"
+    volumes:
+      - lojafac_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-lojafac} -d ${POSTGRES_DB:-facturacion_sri}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
-  # Frontend Web App Next.js
+  # ============================================================================
+  # Frontend + API Full-Stack Next.js (Puerto 3000)
+  # ============================================================================
   frontend:
     build:
       context: .
       dockerfile: Dockerfile.frontend
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-}
     container_name: lojafac-frontend
-    restart: always
-    depends_on:
-      - backend
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       - NODE_ENV=production
       - PORT=3000
       - TZ=America/Guayaquil
       - DATABASE_URL=${DATABASE_URL}
-      - DIRECT_URL=${DIRECT_URL}
-      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:4000}
+      - DIRECT_URL=${DIRECT_URL:-${DATABASE_URL}}
+      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-}
+      - SMTP_HOST=${SMTP_HOST:-smtp.gmail.com}
+      - SMTP_PORT=${SMTP_PORT:-465}
+      - SMTP_SECURE=${SMTP_SECURE:-true}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASS=${SMTP_PASS:-}
+      - SMTP_FROM_NAME=${SMTP_FROM_NAME:-LojaFac Facturación SRI}
+      - GOOGLE_USER_EMAIL=${GOOGLE_USER_EMAIL:-}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
+      - GOOGLE_REFRESH_TOKEN=${GOOGLE_REFRESH_TOKEN:-}
     ports:
-      - "3000:3000"
+      - "${FRONTEND_PORT:-3000}:3000"
+
+  # ============================================================================
+  # Backend API REST Express (Puerto 4000 - para integraciones externas / v1)
+  # ============================================================================
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: lojafac-backend
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      - NODE_ENV=production
+      - PORT=4000
+      - TZ=America/Guayaquil
+      - DATABASE_URL=${DATABASE_URL}
+      - DIRECT_URL=${DIRECT_URL:-${DATABASE_URL}}
+      - JWT_SECRET=${JWT_SECRET:-cambiar_jwt_secret_en_produccion}
+      - CORS_ORIGIN=${CORS_ORIGIN:-*}
+      - SMTP_HOST=${SMTP_HOST:-smtp.gmail.com}
+      - SMTP_PORT=${SMTP_PORT:-465}
+      - SMTP_SECURE=${SMTP_SECURE:-true}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASS=${SMTP_PASS:-}
+      - SMTP_FROM_NAME=${SMTP_FROM_NAME:-LojaFac Facturación SRI}
+      - GOOGLE_USER_EMAIL=${GOOGLE_USER_EMAIL:-}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
+      - GOOGLE_REFRESH_TOKEN=${GOOGLE_REFRESH_TOKEN:-}
+    ports:
+      - "${BACKEND_PORT:-4000}:4000"
+
+volumes:
+  lojafac_pgdata:

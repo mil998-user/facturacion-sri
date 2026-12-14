@@ -6824,7 +6824,16 @@ export default function Home() {
                         </div>
                       </div>
 
-                      <div className="pt-4 border-t border-slate-100 flex justify-end">
+                      <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                        <a
+                          href={getApiUrl("/api/admin/export-db")}
+                          download="backup_facturacion_sri.sql"
+                          className="inline-flex items-center space-x-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold py-2.5 px-4 rounded-xl text-xs transition-colors border border-indigo-200 cursor-pointer shadow-xs active:scale-98"
+                        >
+                          <Download className="h-4 w-4" />
+                          <span>Descargar Backup SQL (PostgreSQL)</span>
+                        </a>
+
                         <button
                           type="submit"
                           className="bg-slate-800 hover:bg-slate-900 text-white font-bold py-2.5 px-6 rounded-xl text-xs uppercase tracking-wider transition-colors shadow-sm active:scale-98 cursor-pointer"
