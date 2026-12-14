@@ -1,5 +1,5 @@
 # ==========================================
-# Dockerfile - Backend (Express REST API)
+# Dockerfile - Backend (Express REST API / Dokploy)
 # ==========================================
 FROM node:20-alpine AS builder
 
@@ -23,7 +23,7 @@ FROM node:20-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
-ENV PORT=4000
+ENV PORT=8005
 ENV TZ=America/Guayaquil
 
 # Instalar OpenSSL 3 (Prisma) y tzdata (zona horaria Ecuador)
@@ -34,6 +34,6 @@ COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/prisma ./prisma
 
-EXPOSE 4000
+EXPOSE 8005
 
 CMD ["node", "dist/index.js"]

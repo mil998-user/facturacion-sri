@@ -1,5 +1,5 @@
 # ==========================================
-# Dockerfile - Frontend (Next.js 16 Production)
+# Dockerfile - Frontend (Next.js 16 Production / Dokploy)
 # ==========================================
 FROM node:20-alpine AS builder
 
@@ -21,7 +21,7 @@ ARG NEXT_PUBLIC_API_URL=""
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_ENV=production
-# Valores dummy solo para tiempo de compilación (en runtime se usan las variables del VPS)
+# Valores dummy solo para tiempo de compilación (en runtime se usan las variables de Dokploy/VPS)
 ENV DATABASE_URL="postgresql://postgres:postgres@localhost:5432/facturacion_sri?schema=public"
 ENV DIRECT_URL="postgresql://postgres:postgres@localhost:5432/facturacion_sri?schema=public"
 
@@ -33,7 +33,7 @@ FROM node:20-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
-ENV PORT=3000
+ENV PORT=5005
 ENV HOSTNAME=0.0.0.0
 ENV TZ=America/Guayaquil
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -48,6 +48,6 @@ COPY --from=builder /app/public ./public
 COPY --from=builder /app/prisma ./prisma
 COPY --from=builder /app/src/generated ./src/generated
 
-EXPOSE 3000
+EXPOSE 5005
 
 CMD ["npm", "start"]
