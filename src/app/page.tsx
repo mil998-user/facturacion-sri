@@ -9,6 +9,7 @@ import { AdminPlansAndSignaturesPanel } from "@/components/AdminPlansAndSignatur
 import { GUIDED_TOURS, type GuidedTour, type TourCheckKey } from "@/lib/guidedTours";
 import { GuidedTourOverlay } from "@/components/GuidedTourOverlay";
 import { TutorialsHub } from "@/components/TutorialsHub";
+import { PdfSignerWorkspace } from "@/components/PdfSignerWorkspace";
 import {
   FileText,
   Users,
@@ -151,7 +152,7 @@ interface Invoice {
   }>;
 }
 
-type Tab = "dashboard" | "pos" | "billing" | "history" | "clients" | "products" | "emission_points" | "plans_signature" | "settings" | "api_integrations" | "guia" | "admin" | "admin_approvals" | "admin_companies" | "admin_plans" | "admin_branding" | "admin_email_test";
+type Tab = "dashboard" | "pos" | "billing" | "history" | "clients" | "products" | "emission_points" | "plans_signature" | "pdf_signer" | "settings" | "api_integrations" | "guia" | "admin" | "admin_approvals" | "admin_companies" | "admin_plans" | "admin_branding" | "admin_email_test";
 
 /**
  * Validador oficial de identificaciones ecuatorianas para evitar rechazos y bloqueos del SRI
@@ -3546,6 +3547,19 @@ export default function Home() {
                     </button>
 
                     <button
+                      data-tour="tab-pdf-signer"
+                      onClick={() => { setActiveTab("pdf_signer"); setIsMobileSidebarOpen(false); }}
+                      className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-[13px] font-medium transition-colors ${
+                        activeTab === "pdf_signer"
+                          ? "bg-zinc-900 text-white shadow-xs"
+                          : "text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950"
+                      }`}
+                    >
+                      <FileText className="h-4 w-4 text-zinc-600" />
+                      <span>Firmar Documentos PDF</span>
+                    </button>
+
+                    <button
                       data-tour="tab-settings"
                       onClick={() => { setActiveTab("settings"); setIsMobileSidebarOpen(false); }}
                       className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 ${
@@ -3750,6 +3764,7 @@ export default function Home() {
                 {activeTab === "products" && "Catálogo de Productos"}
                 {activeTab === "emission_points" && "Establecimientos y Puntos de Emisión SRI"}
                 {activeTab === "plans_signature" && "Planes Comerciales y Firma Electrónica"}
+                {activeTab === "pdf_signer" && "Firmador Electrónico de Documentos PDF"}
                 {activeTab === "settings" && "Configuración Emisor"}
                 {activeTab === "api_integrations" && "API REST & Integraciones E-commerce"}
                 {activeTab === "guia" && "Guía de Inicio Rápido"}
@@ -3769,6 +3784,7 @@ export default function Home() {
               {activeTab === "products" && "Gestiona códigos, precios e impuestos (IVA)"}
               {activeTab === "emission_points" && "Configura tus establecimientos/sucursales, cajas registradoras y correlativos SRI"}
               {activeTab === "plans_signature" && "Elige tu plan de facturación o adquiere tu Firma Electrónica con 1 año incluido"}
+              {activeTab === "pdf_signer" && "Firma documentos PDF con firma única o múltiple en varias hojas usando tu certificado .p12"}
               {activeTab === "settings" && "Gestiona tu firma .p12, datos tributarios y logo"}
               {activeTab === "api_integrations" && "Conecta WooCommerce, Shopify, Apps móviles o ERPs para facturar en automático con el SRI"}
               {activeTab === "guia" && "Aprende cómo configurar tu cuenta paso a paso"}
@@ -6420,6 +6436,11 @@ export default function Home() {
               }}
               getApiUrl={getApiUrl}
             />
+          )}
+
+          {/* TAB: FIRMADOR ELECTRÓNICO DE DOCUMENTOS PDF */}
+          {activeTab === "pdf_signer" && !isAdminLoggedIn && issuer && (
+            <PdfSignerWorkspace issuer={issuer} getApiUrl={getApiUrl} />
           )}
 
           {/* MODAL SELECTOR DE ESTABLECIMIENTO POST-LOGIN */}

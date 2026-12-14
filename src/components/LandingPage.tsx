@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   Building2,
@@ -17,7 +18,7 @@ import {
   Store,
   Zap,
 } from "lucide-react";
-import { EcommerceCheckoutDrawer, type CartItem } from "./EcommerceCheckoutDrawer";
+import { useCart } from "@/context/CartContext";
 
 interface LandingPageProps {
   systemConfig: {
@@ -92,13 +93,11 @@ const FAQS = [
 ];
 
 export default function LandingPage({ systemConfig }: LandingPageProps) {
+  const router = useRouter();
+  const { itemCount, addItem } = useCart();
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [plans, setPlans] = useState<PublicPlan[]>([]);
   const [sigTab, setSigTab] = useState<"NATURAL" | "JURIDICA">("NATURAL");
-
-  // Estado del E-commerce (Carrito + Checkout Drawer)
-  const [cart, setCart] = useState<CartItem[]>([]);
-  const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
 
   const brandName = systemConfig?.systemName || "Lojafac";
   const pricePerInvoice = systemConfig?.pricePerInvoice ?? 0.1;
@@ -174,7 +173,7 @@ export default function LandingPage({ systemConfig }: LandingPageProps) {
 
   const addPlanToCart = (plan: PublicPlan) => {
     const isPayPerUse = plan.billingType === "PAY_PER_INVOICE";
-    const newItem: CartItem = {
+    addItem({
       uid: `plan-${plan.id}-${Date.now()}`,
       kind: isPayPerUse ? "TOPUP" : "PLAN",
       title: isPayPerUse ? "Recarga Billetera (Pago por Factura)" : plan.name,
@@ -186,14 +185,13 @@ export default function LandingPage({ systemConfig }: LandingPageProps) {
       price: isPayPerUse ? 10.0 : plan.price,
       amount: isPayPerUse ? 10.0 : plan.price,
       planId: plan.id,
-    };
-    setCart((prev) => [...prev, newItem]);
-    setIsCheckoutOpen(true);
+    });
+    router.push("/carrito");
   };
 
   const addSignatureToCart = (tipoPersona: "NATURAL" | "JURIDICA", vigenciaAnios: 1 | 2 | 3 | 4 | 5) => {
     const price = sigPrices[tipoPersona][vigenciaAnios];
-    const newItem: CartItem = {
+    addItem({
       uid: `sig-${tipoPersona}-${vigenciaAnios}-${Date.now()}`,
       kind: "SIGNATURE",
       title: `Firma Electrónica ${tipoPersona === "NATURAL" ? "Persona Natural" : "Persona Jurídica"} (${vigenciaAnios} ${vigenciaAnios === 1 ? "año" : "años"})`,
@@ -201,9 +199,8 @@ export default function LandingPage({ systemConfig }: LandingPageProps) {
       price,
       tipoPersona,
       vigenciaAnios,
-    };
-    setCart((prev) => [...prev, newItem]);
-    setIsCheckoutOpen(true);
+    });
+    router.push("/carrito");
   };
 
   return (
@@ -248,33 +245,32 @@ export default function LandingPage({ systemConfig }: LandingPageProps) {
           </nav>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setIsCheckoutOpen(true)}
-              className="relative px-3 py-2 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-800 text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer"
-              aria-label="Abrir carrito"
+            <Link
+              href="/carrito"
+              className="relative px-3 py-2 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-800 text-xs font-medium inline-flex items-center gap-1.5 transition"
+              aria-label="Ir al carrito"
             >
               <ShoppingCart className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Carrito</span>
-              {cart.length > 0 && (
+              {itemCount > 0 && (
                 <span className="px-1.5 py-0.5 rounded-full bg-zinc-950 text-white text-[10px] font-semibold tabular-nums">
-                  {cart.length}
+                  {itemCount}
                 </span>
               )}
-            </button>
+            </Link>
             <Link
               href="/auth?tab=login"
               className="px-3 py-2 text-xs font-medium text-zinc-700 hover:text-zinc-950 transition-colors"
             >
               Ingresar
             </Link>
-            <a
-              href="#precios"
+            <Link
+              href="/tienda"
               className="px-4 py-2 bg-zinc-950 hover:bg-zinc-800 text-white text-xs font-medium rounded-lg transition-colors inline-flex items-center gap-1.5"
             >
-              <span>Comprar</span>
+              <span>Tienda</span>
               <ArrowRight className="h-3.5 w-3.5" />
-            </a>
+            </Link>
           </div>
         </div>
       </header>
@@ -688,20 +684,6 @@ export default function LandingPage({ systemConfig }: LandingPageProps) {
           </div>
         </div>
       </footer>
-
-      {/* DRAWER DE CARRITO Y CHECKOUT ECOMMERCE */}
-      <EcommerceCheckoutDrawer
-        isOpen={isCheckoutOpen}
-        onClose={() => setIsCheckoutOpen(false)}
-        cart={cart}
-        onRemoveItem={(uid) => setCart((prev) => prev.filter((i) => i.uid !== uid))}
-        onUpdateTopupAmount={(uid, amount) =>
-          setCart((prev) => prev.map((i) => (i.uid === uid ? { ...i, amount, price: amount } : i)))
-        }
-        onClearCart={() => setCart([])}
-        whatsappNumber={whatsappNumber}
-        brandName={brandName}
-      />
     </div>
   );
 }

@@ -286,6 +286,26 @@ export const GUIDED_TOURS: GuidedTour[] = [
     ],
   },
   {
+    id: "pdf_signer_tour",
+    title: "Firmador Electrónico de Documentos PDF",
+    subtitle: "Aprende a subir un PDF, colocar firma única o múltiple en varias hojas y descargar el documento firmado.",
+    duration: "1 min",
+    audience: "client",
+    category: "Documentos",
+    recommendedTabs: ["pdf_signer"],
+    steps: [
+      {
+        id: "pdf-1",
+        tab: "pdf_signer",
+        targetSelector: '[data-tour="tab-pdf-signer"]',
+        title: "Firma cualquier PDF con tu .p12 (Única o Múltiple)",
+        description:
+          "Sube un archivo .pdf, elige 'Firma única' o 'Múltiple (varias hojas)', haz clic donde quieras estampar tu firma (o usa 'Todas las hojas') y presiona 'Firmar y descargar PDF'.",
+        actionHint: "Prueba subir un contrato o documento PDF ahora mismo.",
+      },
+    ],
+  },
+  {
     id: "api_ecommerce",
     title: "API REST e Integraciones E-commerce",
     subtitle: "Genera tu API Key para conectar WooCommerce, Shopify o tu propio software.",
