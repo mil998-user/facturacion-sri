@@ -16,6 +16,7 @@ import {
   Mail,
 } from "lucide-react";
 import type { EstablishmentItem } from "./EstablishmentSelectorModal";
+import { uploadImageMedia } from "@/lib/mediaUpload";
 
 interface Props {
   issuerId: number | string;
@@ -114,20 +115,16 @@ export function ClientEstablishmentsManager({
     setShowForm(true);
   };
 
-  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) {
-      setMessage({ type: "err", text: "El logo no debe superar los 2 MB." });
-      return;
+    setMessage(null);
+    try {
+      const { url } = await uploadImageMedia(file, "logos-sucursales", 3);
+      setForm((prev) => ({ ...prev, logo: url }));
+    } catch (err: any) {
+      setMessage({ type: "err", text: err.message || "Error al subir el logo." });
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setForm((prev) => ({ ...prev, logo: reader.result as string }));
-      }
-    };
-    reader.readAsDataURL(file);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {

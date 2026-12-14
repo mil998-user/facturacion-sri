@@ -15,6 +15,8 @@ import {
   Eye,
   MessageCircle,
   X,
+  Cloud,
+  Settings,
 } from "lucide-react";
 import type { BillingPlanItem } from "./ClientPlansAndSignaturePanel";
 
@@ -31,11 +33,20 @@ export function AdminPlansAndSignaturesPanel({
   onRefreshSystemConfig,
   getApiUrl,
 }: Props) {
-  const [subTab, setSubTab] = useState<"plans" | "signature-prices" | "signature-orders">("plans");
+  const [subTab, setSubTab] = useState<"plans" | "signature-prices" | "signature-orders" | "settings">("plans");
   const [plans, setPlans] = useState<BillingPlanItem[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [previewDoc, setPreviewDoc] = useState<{ title: string; src: string } | null>(null);
+
+  // Ajustes de Cloudinary (Almacenamiento Multimedia)
+  const [cloudForm, setCloudForm] = useState({
+    cloudinaryCloudName: systemConfig?.cloudinaryCloudName || "",
+    cloudinaryApiKey: systemConfig?.cloudinaryApiKey || "",
+    cloudinaryApiSecret: "",
+    cloudinaryFolder: systemConfig?.cloudinaryFolder || "lojafac-sri",
+  });
+  const [testingCloud, setTestingCloud] = useState(false);
 
   const [showPlanForm, setShowPlanForm] = useState(false);
   const [editingPlanId, setEditingPlanId] = useState<number | null>(null);
@@ -111,6 +122,12 @@ export function AdminPlansAndSignaturesPanel({
         signatureIncludedMonths: String(systemConfig.signatureIncludedMonths ?? 12),
         signatureIncludedInvoices: String(systemConfig.signatureIncludedInvoices ?? 200),
       });
+      setCloudForm((prev) => ({
+        ...prev,
+        cloudinaryCloudName: systemConfig.cloudinaryCloudName || "",
+        cloudinaryApiKey: systemConfig.cloudinaryApiKey || "",
+        cloudinaryFolder: systemConfig.cloudinaryFolder || "lojafac-sri",
+      }));
     }
   }, [systemConfig]);
 
@@ -245,6 +262,61 @@ export function AdminPlansAndSignaturesPanel({
     await loadAll();
   };
 
+  const handleSaveCloudSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+    try {
+      const res = await fetch(getApiUrl("/api/system-config"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          adminPassword: adminPassword || "1104759574.1998",
+          cloudinaryCloudName: cloudForm.cloudinaryCloudName,
+          cloudinaryApiKey: cloudForm.cloudinaryApiKey,
+          cloudinaryApiSecret: cloudForm.cloudinaryApiSecret || undefined,
+          cloudinaryFolder: cloudForm.cloudinaryFolder,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFeedback({ type: "err", text: data.error || "No se pudo guardar la configuración de Cloudinary." });
+        return;
+      }
+      setCloudForm((prev) => ({ ...prev, cloudinaryApiSecret: "" }));
+      setFeedback({ type: "ok", text: "Credenciales de Cloudinary guardadas correctamente." });
+      await onRefreshSystemConfig();
+    } catch {
+      setFeedback({ type: "err", text: "Error de conexión al guardar ajustes." });
+    }
+  };
+
+  const handleTestCloudinary = async () => {
+    setTestingCloud(true);
+    setFeedback(null);
+    try {
+      const res = await fetch(getApiUrl("/api/upload"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "test",
+          cloudinaryCloudName: cloudForm.cloudinaryCloudName || undefined,
+          cloudinaryApiKey: cloudForm.cloudinaryApiKey || undefined,
+          cloudinaryApiSecret: cloudForm.cloudinaryApiSecret || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFeedback({ type: "err", text: data.error || "Fallo la prueba de conexión con Cloudinary." });
+        return;
+      }
+      setFeedback({ type: "ok", text: data.message || "Conexión con Cloudinary verificada." });
+    } catch {
+      setFeedback({ type: "err", text: "Error de red al probar Cloudinary." });
+    } finally {
+      setTestingCloud(false);
+    }
+  };
+
   const pendingOrdersCount = orders.filter((o) => o.estadoPago === "PENDIENTE").length;
 
   return (
@@ -286,6 +358,16 @@ export function AdminPlansAndSignaturesPanel({
                 {pendingOrdersCount}
               </span>
             )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab("settings")}
+            className={`px-3.5 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-2 transition cursor-pointer ${
+              subTab === "settings" ? "bg-white text-zinc-950 shadow-2xs" : "text-zinc-600 hover:text-zinc-900"
+            }`}
+          >
+            <Settings className="w-3.5 h-3.5" />
+            Ajustes (Cloudinary)
           </button>
         </div>
 
@@ -739,6 +821,97 @@ export function AdminPlansAndSignaturesPanel({
             ))
           )}
         </div>
+      )}
+
+      {/* TAB 4: AJUSTES DE CLOUDINARY (ALMACENAMIENTO MULTIMEDIA) */}
+      {subTab === "settings" && (
+        <form onSubmit={handleSaveCloudSettings} className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-zinc-50 border border-zinc-200 rounded-xl p-4">
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-lg bg-zinc-950 text-white flex items-center justify-center shrink-0">
+                <Cloud className="w-4 h-4" />
+              </div>
+              <div>
+                <h4 className="text-sm font-semibold text-zinc-950">Cloudinary · Almacenamiento Multimedia en la Nube</h4>
+                <p className="text-xs text-zinc-500 mt-0.5">
+                  Las fotos de cédulas, comprobantes de pago y logos de sucursales se suben a Cloudinary para no saturar tu servidor ni tu base de datos PostgreSQL.
+                </p>
+              </div>
+            </div>
+            <span
+              className={`text-[11px] font-medium px-2.5 py-1 rounded-full border ${
+                systemConfig?.cloudinaryConfigured
+                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                  : "bg-amber-50 text-amber-800 border-amber-200"
+              }`}
+            >
+              {systemConfig?.cloudinaryConfigured ? "Conectado y activo" : "Pendiente Cloud Name / API Key"}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-medium text-zinc-700 mb-1.5">Cloud Name *</label>
+              <input
+                type="text"
+                value={cloudForm.cloudinaryCloudName}
+                onChange={(e) => setCloudForm({ ...cloudForm, cloudinaryCloudName: e.target.value })}
+                placeholder="Ej. dxyz12345"
+                className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white text-sm font-mono focus:outline-none focus:border-zinc-950"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-zinc-700 mb-1.5">API Key *</label>
+              <input
+                type="text"
+                value={cloudForm.cloudinaryApiKey}
+                onChange={(e) => setCloudForm({ ...cloudForm, cloudinaryApiKey: e.target.value })}
+                placeholder="Ej. 123456789012345"
+                className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white text-sm font-mono focus:outline-none focus:border-zinc-950"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-zinc-700 mb-1.5">
+                API Secret {systemConfig?.cloudinaryHasSecret ? "(Ya guardado · escribe solo si deseas cambiarlo)" : "*"}
+              </label>
+              <input
+                type="password"
+                value={cloudForm.cloudinaryApiSecret}
+                onChange={(e) => setCloudForm({ ...cloudForm, cloudinaryApiSecret: e.target.value })}
+                placeholder={systemConfig?.cloudinaryHasSecret ? "•••••••••••••••••••••••••••" : "Pega tu API Secret de Cloudinary"}
+                className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white text-sm font-mono focus:outline-none focus:border-zinc-950"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-zinc-700 mb-1.5">Carpeta raíz en Cloudinary</label>
+              <input
+                type="text"
+                value={cloudForm.cloudinaryFolder}
+                onChange={(e) => setCloudForm({ ...cloudForm, cloudinaryFolder: e.target.value })}
+                placeholder="lojafac-sri"
+                className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white text-sm font-mono focus:outline-none focus:border-zinc-950"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-zinc-100">
+            <button
+              type="button"
+              onClick={handleTestCloudinary}
+              disabled={testingCloud}
+              className="px-4 py-2.5 rounded-lg bg-white hover:bg-zinc-50 border border-zinc-300 text-zinc-800 text-xs font-medium transition disabled:opacity-50 cursor-pointer"
+            >
+              {testingCloud ? "Probando..." : "Probar conexión"}
+            </button>
+            <button
+              type="submit"
+              className="inline-flex items-center gap-2 bg-zinc-950 hover:bg-zinc-800 text-white font-medium text-xs px-5 py-2.5 rounded-lg transition cursor-pointer"
+            >
+              <Save className="w-4 h-4" />
+              Guardar ajustes de Cloudinary
+            </button>
+          </div>
+        </form>
       )}
 
       {/* Modal Visor de Documentos Adjuntos (Cédula / Comprobante) */}

@@ -57,6 +57,11 @@ export async function GET() {
       signaturePriceJuridica5Y: config.signaturePriceJuridica5Y ?? 115.0,
       signatureIncludedMonths: config.signatureIncludedMonths ?? 12,
       signatureIncludedInvoices: config.signatureIncludedInvoices ?? 200,
+      cloudinaryCloudName: config.cloudinaryCloudName || "",
+      cloudinaryApiKey: config.cloudinaryApiKey || "",
+      cloudinaryFolder: config.cloudinaryFolder || "lojafac-sri",
+      cloudinaryHasSecret: Boolean(config.cloudinaryApiSecret),
+      cloudinaryConfigured: Boolean(config.cloudinaryCloudName && config.cloudinaryApiKey && config.cloudinaryApiSecret),
       googleUserEmail: "lojafacec@gmail.com",
       googleClientId: "136860143059-h5hihc8ra61p2ldcol6qhammkunjatjc.apps.googleusercontent.com",
       googleRefreshToken: "Configurado (Activo)",
@@ -109,6 +114,10 @@ export async function POST(request: Request) {
       signaturePriceJuridica5Y,
       signatureIncludedMonths,
       signatureIncludedInvoices,
+      cloudinaryCloudName,
+      cloudinaryApiKey,
+      cloudinaryApiSecret,
+      cloudinaryFolder,
     } = body;
 
     // Verificar contraseña actual para permitir cambios
@@ -154,6 +163,13 @@ export async function POST(request: Request) {
     if (signaturePriceJuridica5Y !== undefined) dataToSave.signaturePriceJuridica5Y = Math.max(0, parseFloat(signaturePriceJuridica5Y) || 115.0);
     if (signatureIncludedMonths !== undefined) dataToSave.signatureIncludedMonths = Math.max(1, parseInt(signatureIncludedMonths, 10) || 12);
     if (signatureIncludedInvoices !== undefined) dataToSave.signatureIncludedInvoices = Math.max(0, parseInt(signatureIncludedInvoices, 10) || 0);
+
+    if (cloudinaryCloudName !== undefined) dataToSave.cloudinaryCloudName = String(cloudinaryCloudName).trim() || null;
+    if (cloudinaryApiKey !== undefined) dataToSave.cloudinaryApiKey = String(cloudinaryApiKey).trim() || null;
+    if (cloudinaryApiSecret !== undefined && String(cloudinaryApiSecret).trim() !== "") {
+      dataToSave.cloudinaryApiSecret = String(cloudinaryApiSecret).trim();
+    }
+    if (cloudinaryFolder !== undefined) dataToSave.cloudinaryFolder = String(cloudinaryFolder).trim() || "lojafac-sri";
 
     if (newAdminPassword && newAdminPassword.trim()) {
       dataToSave.adminPassword = newAdminPassword.trim();

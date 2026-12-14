@@ -97,6 +97,12 @@ model SystemConfig {
   signatureIncludedMonths  Int      @default(12)
   signatureIncludedInvoices Int     @default(200)
 
+  // Almacenamiento Multimedia (Cloudinary)
+  cloudinaryCloudName      String?
+  cloudinaryApiKey         String?
+  cloudinaryApiSecret      String?
+  cloudinaryFolder         String   @default("lojafac-sri")
+
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 }

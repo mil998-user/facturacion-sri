@@ -16,6 +16,7 @@ import {
   Lock,
   ShieldCheck,
 } from "lucide-react";
+import { uploadImageMedia } from "@/lib/mediaUpload";
 
 export interface CartItem {
   uid: string;
@@ -125,23 +126,20 @@ export function EcommerceCheckoutDrawer({
     setTimeout(() => setCopiedId(null), 1800);
   };
 
-  const handleFileUpload = (
+  const handleFileUpload = async (
     field: "comprobanteBase64" | "cedulaFrontalBase64" | "cedulaPosteriorBase64",
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 4 * 1024 * 1024) {
-      setErrorMsg("Cada imagen no debe superar 4 MB.");
-      return;
+    setErrorMsg(null);
+    try {
+      const folder = field === "comprobanteBase64" ? "comprobantes" : "cedulas";
+      const { url } = await uploadImageMedia(file, folder, 4);
+      setPayment((prev) => ({ ...prev, [field]: url }));
+    } catch (err: any) {
+      setErrorMsg(err.message || "Error al subir la imagen.");
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setPayment((prev) => ({ ...prev, [field]: reader.result as string }));
-      }
-    };
-    reader.readAsDataURL(file);
   };
 
   const handleCompleteOrder = async (e: React.FormEvent) => {

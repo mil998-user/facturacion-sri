@@ -15,6 +15,7 @@ import {
   X,
   Upload,
 } from "lucide-react";
+import { uploadImageMedia } from "@/lib/mediaUpload";
 
 export interface BillingPlanItem {
   id: number;
@@ -87,23 +88,20 @@ export function ClientPlansAndSignaturePanel({
     cedulaPosteriorBase64: "",
   });
 
-  const handleSigFile = (
+  const handleSigFile = async (
     field: "comprobanteBase64" | "cedulaFrontalBase64" | "cedulaPosteriorBase64",
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 4 * 1024 * 1024) {
-      setSigFeedback({ type: "err", text: "Cada imagen no debe superar 4 MB." });
-      return;
+    setSigFeedback(null);
+    try {
+      const folder = field === "comprobanteBase64" ? "comprobantes" : "cedulas";
+      const { url } = await uploadImageMedia(file, folder, 4);
+      setSigForm((prev) => ({ ...prev, [field]: url }));
+    } catch (err: any) {
+      setSigFeedback({ type: "err", text: err.message || "Error al subir la imagen." });
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setSigForm((prev) => ({ ...prev, [field]: reader.result as string }));
-      }
-    };
-    reader.readAsDataURL(file);
   };
   const [submittingSig, setSubmittingSig] = useState(false);
   const [sigFeedback, setSigFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
