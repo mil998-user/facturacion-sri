@@ -3333,29 +3333,29 @@ export default function Home() {
       )}
 
       <div className="flex-1 flex overflow-hidden">
-        {/* SIDEBAR SIDE BAR */}
-        <aside className={`w-64 bg-[#f3f4fd]/95 md:bg-[#f3f4fd]/40 border-r border-[#e8ebf7] flex flex-col justify-between shrink-0 fixed md:static inset-y-0 left-0 z-40 transform transition-transform duration-300 ${isMobileSidebarOpen ? "translate-x-0" : "-translate-x-full"} md:translate-x-0`}>
+        {/* SIDEBAR */}
+        <aside className={`w-64 bg-white border-r border-zinc-200 flex flex-col justify-between shrink-0 fixed md:static inset-y-0 left-0 z-40 transform transition-transform duration-300 ${isMobileSidebarOpen ? "translate-x-0" : "-translate-x-full"} md:translate-x-0`}>
         <div>
           {/* Logo Header */}
-          <div className="h-20 px-6 border-b border-[#e8ebf7]/60 flex items-center justify-between">
+          <div className="h-16 px-5 border-b border-zinc-200 flex items-center justify-between">
             <div className="flex items-center space-x-2.5">
               {systemConfig?.systemLogo ? (
                 <img 
                   src={systemConfig.systemLogo} 
                   alt="Logo" 
-                  className="h-9 w-auto max-w-[60px] object-contain rounded-lg shadow-3xs"
+                  className="h-8 w-auto max-w-[60px] object-contain rounded-lg"
                 />
               ) : (
-                <div className="h-9 w-9 rounded-xl bg-violet-600 flex items-center justify-center text-white font-extrabold text-lg shadow-md shadow-violet-600/10">
-                  {systemConfig?.systemName ? systemConfig.systemName.charAt(0).toUpperCase() : "F"}
+                <div className="h-8 w-8 rounded-lg bg-zinc-950 flex items-center justify-center text-white font-semibold text-sm">
+                  {systemConfig?.systemName ? systemConfig.systemName.charAt(0).toUpperCase() : "L"}
                 </div>
               )}
-              <span className="font-extrabold text-slate-900 text-lg tracking-tight">
+              <span className="font-semibold text-zinc-950 text-base tracking-tight">
                 {isAdminLoggedIn ? "Admin Panel" : (systemConfig?.systemName || "Lojafac")}
               </span>
             </div>
             {isAdminLoggedIn && (
-              <span className="text-[9px] bg-slate-200 border border-slate-300 rounded-lg px-2 py-0.5 text-slate-600 font-extrabold uppercase tracking-wider">
+              <span className="text-[10px] bg-zinc-100 border border-zinc-200 rounded-md px-2 py-0.5 text-zinc-700 font-medium">
                 Admin
               </span>
             )}
@@ -3363,20 +3363,20 @@ export default function Home() {
 
           {/* Issuer Micro-Profile */}
           {!isAdminLoggedIn && issuer && (
-            <div className="p-4 border-b border-[#e8ebf7]/60 flex items-center space-x-3 bg-[#e8ebf7]/20">
-              <div className="h-10 w-10 rounded-2xl border border-[#e8ebf7] bg-white overflow-hidden flex items-center justify-center shrink-0 shadow-2xs">
+            <div className="px-4 py-3.5 border-b border-zinc-200 flex items-center space-x-3 bg-zinc-50/70">
+              <div className="h-9 w-9 rounded-lg border border-zinc-200 bg-white overflow-hidden flex items-center justify-center shrink-0">
                 {issuer.logo ? (
                   <img src={issuer.logo} alt="Logo" className="h-full w-full object-contain p-1" />
                 ) : (
-                  <Building className="h-5 w-5 text-slate-400" />
+                  <Building className="h-4 w-4 text-zinc-400" />
                 )}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-black text-slate-800 truncate uppercase tracking-tight">{issuer.nombreEmpresa}</p>
+                <p className="text-xs font-semibold text-zinc-900 truncate tracking-tight">{issuer.nombreEmpresa}</p>
                 <div className="flex items-center space-x-1.5 mt-0.5">
-                  <div className={`h-1.5 w-1.5 rounded-full ${issuer.ambiente === 2 ? "bg-emerald-500 animate-pulse" : "bg-amber-500"}`}></div>
-                  <span className="text-[9px] text-slate-400 font-bold uppercase tracking-wider">
-                    {issuer.ambiente === 2 ? "Producción" : "Pruebas"}
+                  <div className={`h-1.5 w-1.5 rounded-full ${issuer.ambiente === 2 ? "bg-emerald-500" : "bg-amber-500"}`}></div>
+                  <span className="text-[10px] text-zinc-500 font-medium">
+                    {issuer.ambiente === 2 ? "Producción SRI" : "Pruebas SRI"}
                   </span>
                 </div>
               </div>
@@ -3392,8 +3392,8 @@ export default function Home() {
                     onClick={() => { setActiveTab("dashboard"); setIsMobileSidebarOpen(false); }}
                     className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 ${
                       activeTab === "dashboard"
-                        ? "bg-violet-600 text-white shadow-lg shadow-violet-600/10"
-                        : "text-slate-500 hover:bg-[#e8ebf7]/40 hover:text-slate-800"
+                        ? "bg-zinc-900 text-white shadow-xs"
+                        : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950"
                     }`}
                   >
                     <TrendingUp className="h-4.5 w-4.5" />
@@ -3405,8 +3405,8 @@ export default function Home() {
                   onClick={() => { setActiveTab("pos"); setIsMobileSidebarOpen(false); }}
                   className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 ${
                     activeTab === "pos"
-                      ? "bg-violet-600 text-white shadow-lg shadow-violet-600/10"
-                      : "text-slate-500 hover:bg-[#e8ebf7]/40 hover:text-slate-800"
+                      ? "bg-zinc-900 text-white shadow-xs"
+                      : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950"
                   }`}
                 >
                   <ShoppingCart className="h-4.5 w-4.5" />
@@ -3417,8 +3417,8 @@ export default function Home() {
                   onClick={() => { setActiveTab("billing"); setIsMobileSidebarOpen(false); }}
                   className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 ${
                     activeTab === "billing"
-                      ? "bg-violet-600 text-white shadow-lg shadow-violet-600/10"
-                      : "text-slate-500 hover:bg-[#e8ebf7]/40 hover:text-slate-800"
+                      ? "bg-zinc-900 text-white shadow-xs"
+                      : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950"
                   }`}
                 >
                   <FileText className="h-4.5 w-4.5" />
@@ -3429,8 +3429,8 @@ export default function Home() {
                   onClick={() => { setActiveTab("products"); setIsMobileSidebarOpen(false); }}
                   className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 ${
                     activeTab === "products"
-                      ? "bg-violet-600 text-white shadow-lg shadow-violet-600/10"
-                      : "text-slate-500 hover:bg-[#e8ebf7]/40 hover:text-slate-800"
+                      ? "bg-zinc-900 text-white shadow-xs"
+                      : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950"
                   }`}
                 >
                   <Sparkles className="h-4.5 w-4.5" />
@@ -3441,8 +3441,8 @@ export default function Home() {
                   onClick={() => { setActiveTab("clients"); setIsMobileSidebarOpen(false); }}
                   className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 ${
                     activeTab === "clients"
-                      ? "bg-violet-600 text-white shadow-lg shadow-violet-600/10"
-                      : "text-slate-500 hover:bg-[#e8ebf7]/40 hover:text-slate-800"
+                      ? "bg-zinc-900 text-white shadow-xs"
+                      : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950"
                   }`}
                 >
                   <Users className="h-4.5 w-4.5" />
@@ -3453,8 +3453,8 @@ export default function Home() {
                   onClick={() => { setActiveTab("history"); setIsMobileSidebarOpen(false); }}
                   className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 ${
                     activeTab === "history"
-                      ? "bg-violet-600 text-white shadow-lg shadow-violet-600/10"
-                      : "text-slate-500 hover:bg-[#e8ebf7]/40 hover:text-slate-800"
+                      ? "bg-zinc-900 text-white shadow-xs"
+                      : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950"
                   }`}
                 >
                   <Clock className="h-4.5 w-4.5" />
@@ -3491,8 +3491,8 @@ export default function Home() {
                       onClick={() => { setActiveTab("settings"); setIsMobileSidebarOpen(false); }}
                       className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 ${
                         activeTab === "settings"
-                          ? "bg-violet-600 text-white shadow-lg shadow-violet-600/10"
-                          : "text-slate-500 hover:bg-[#e8ebf7]/40 hover:text-slate-800"
+                          ? "bg-zinc-900 text-white shadow-xs"
+                          : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950"
                       }`}
                     >
                       <Settings className="h-4.5 w-4.5" />
@@ -3503,8 +3503,8 @@ export default function Home() {
                       onClick={() => { setActiveTab("api_integrations"); setIsMobileSidebarOpen(false); fetchApiKey(); }}
                       className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 ${
                         activeTab === "api_integrations"
-                          ? "bg-violet-600 text-white shadow-lg shadow-violet-600/10"
-                          : "text-slate-500 hover:bg-[#e8ebf7]/40 hover:text-slate-800"
+                          ? "bg-zinc-900 text-white shadow-xs"
+                          : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950"
                       }`}
                     >
                       <Code2 className="h-4.5 w-4.5" />
@@ -3515,8 +3515,8 @@ export default function Home() {
                       onClick={() => { setActiveTab("guia"); setIsMobileSidebarOpen(false); }}
                       className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 ${
                         activeTab === "guia"
-                          ? "bg-violet-600 text-white shadow-lg shadow-violet-600/10"
-                          : "text-slate-500 hover:bg-[#e8ebf7]/40 hover:text-slate-800"
+                          ? "bg-zinc-900 text-white shadow-xs"
+                          : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950"
                       }`}
                     >
                       <HelpCircle className="h-4.5 w-4.5" />
@@ -3535,8 +3535,8 @@ export default function Home() {
                   onClick={() => { setActiveTab("admin_approvals"); setIsMobileSidebarOpen(false); }}
                   className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 ${
                     activeTab === "admin_approvals"
-                      ? "bg-violet-600 text-white shadow-lg shadow-violet-600/10"
-                      : "text-slate-500 hover:bg-[#e8ebf7]/40 hover:text-slate-800"
+                      ? "bg-zinc-900 text-white shadow-xs"
+                      : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950"
                   }`}
                 >
                   <CheckCircle className="h-4.5 w-4.5" />
@@ -3547,8 +3547,8 @@ export default function Home() {
                   onClick={() => { setActiveTab("admin_companies"); setIsMobileSidebarOpen(false); }}
                   className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 ${
                     activeTab === "admin_companies"
-                      ? "bg-violet-600 text-white shadow-lg shadow-violet-600/10"
-                      : "text-slate-500 hover:bg-[#e8ebf7]/40 hover:text-slate-800"
+                      ? "bg-zinc-900 text-white shadow-xs"
+                      : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950"
                   }`}
                 >
                   <Building className="h-4.5 w-4.5" />
@@ -3571,8 +3571,8 @@ export default function Home() {
                   onClick={() => { setActiveTab("admin_branding"); setIsMobileSidebarOpen(false); }}
                   className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 ${
                     activeTab === "admin_branding"
-                      ? "bg-violet-600 text-white shadow-lg shadow-violet-600/10"
-                      : "text-slate-500 hover:bg-[#e8ebf7]/40 hover:text-slate-800"
+                      ? "bg-zinc-900 text-white shadow-xs"
+                      : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950"
                   }`}
                 >
                   <Settings className="h-4.5 w-4.5" />
@@ -3583,8 +3583,8 @@ export default function Home() {
                   onClick={() => { setActiveTab("admin_email_test"); setIsMobileSidebarOpen(false); }}
                   className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 ${
                     activeTab === "admin_email_test"
-                      ? "bg-violet-600 text-white shadow-lg shadow-violet-600/10"
-                      : "text-slate-500 hover:bg-[#e8ebf7]/40 hover:text-slate-800"
+                      ? "bg-zinc-900 text-white shadow-xs"
+                      : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950"
                   }`}
                 >
                   <Mail className="h-4.5 w-4.5" />
