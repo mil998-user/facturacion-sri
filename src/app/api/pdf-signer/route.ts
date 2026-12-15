@@ -244,13 +244,14 @@ export async function POST(request: Request) {
       }
     }
 
-    // 2. Incrustar placeholder criptográfico PAdES y firmar digitalmente con .p12
+    // 2. Incrustar placeholder criptográfico PAdES (24 KB para certificados .p12 ecuatorianos con cadena CA completa) y firmar
     pdflibAddPlaceholder({
       pdfDoc,
       reason,
       contactInfo: location,
       name: signerCommonName,
       location,
+      signatureLength: 24576,
     });
 
     const pdfWithPlaceholder = Buffer.from(await pdfDoc.save({ useObjectStreams: false }));
