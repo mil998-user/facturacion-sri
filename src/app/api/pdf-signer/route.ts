@@ -38,9 +38,39 @@ function extractSignerInfoFromP12(p12Buffer: Buffer, passphrase: string) {
 }
 
 function getBoxDimensions(size: "sm" | "md" | "lg" = "md") {
-  if (size === "sm") return { width: 155, height: 48, qrSize: 38, fontSize: 6.5 };
-  if (size === "lg") return { width: 230, height: 68, qrSize: 54, fontSize: 8.2 };
-  return { width: 192, height: 58, qrSize: 46, fontSize: 7.4 };
+  if (size === "sm") return { width: 172, height: 56, qrSize: 42, fontSize: 6.4 };
+  if (size === "lg") return { width: 245, height: 74, qrSize: 56, fontSize: 8.0 };
+  return { width: 210, height: 64, qrSize: 48, fontSize: 7.2 };
+}
+
+function wrapTextLines(
+  text: string,
+  maxWidth: number,
+  font: any,
+  fontSize: number,
+  maxLines = 2
+): string[] {
+  const words = text.trim().split(/\s+/);
+  const lines: string[] = [];
+  let current = "";
+
+  for (const word of words) {
+    const candidate = current ? `${current} ${word}` : word;
+    if (font.widthOfTextAtSize(candidate, fontSize) <= maxWidth) {
+      current = candidate;
+    } else {
+      if (current) lines.push(current);
+      current = word;
+      if (lines.length === maxLines - 1) {
+        // Última línea: agregar el resto de palabras
+        const restIdx = words.indexOf(word);
+        current = words.slice(restIdx).join(" ");
+        break;
+      }
+    }
+  }
+  if (current) lines.push(current);
+  return lines.slice(0, maxLines);
 }
 
 /**
@@ -203,41 +233,63 @@ export async function POST(request: Request) {
         height: dim.qrSize,
       });
 
-      // Textos a la derecha del QR
-      const textX = x + qrPad + dim.qrSize + 6;
-      const maxChars = pl.size === "sm" ? 22 : pl.size === "lg" ? 32 : 27;
-      const cleanName = signerCommonName.length > maxChars ? `${signerCommonName.slice(0, maxChars - 1)}…` : signerCommonName;
-      const cleanReason = reason.length > maxChars ? `${reason.slice(0, maxChars - 1)}…` : reason;
+      // Textos a la derecha del QR (con salto de línea automático para mostrar el nombre completo sin cortar)
+      const textX = x + qrPad + dim.qrSize + 7;
+      const availableWidth = dim.width - (textX - x) - 7;
+
+      let nameFontSize = dim.fontSize + 0.3;
+      let nameLines = wrapTextLines(signerCommonName, availableWidth, fontBold, nameFontSize, 2);
+
+      // Si la segunda línea aún excede el ancho disponible, reducir ligeramente la fuente hasta que quepa completa
+      while (
+        nameFontSize > 5.0 &&
+        nameLines.some((line) => fontBold.widthOfTextAtSize(line, nameFontSize) > availableWidth)
+      ) {
+        nameFontSize -= 0.35;
+        nameLines = wrapTextLines(signerCommonName, availableWidth, fontBold, nameFontSize, 2);
+      }
+
+      const lineStep = nameFontSize + 2.2;
+      const topY = y + dim.height - 11;
 
       page.drawText("Firmado electrónicamente por:", {
         x: textX,
-        y: y + dim.height - 13,
+        y: topY,
         size: dim.fontSize - 0.8,
         font: fontRegular,
         color: rgb(0.38, 0.38, 0.42),
       });
 
-      page.drawText(cleanName, {
-        x: textX,
-        y: y + dim.height - 24,
-        size: dim.fontSize + 0.4,
-        font: fontBold,
-        color: rgb(0.04, 0.04, 0.06),
+      nameLines.forEach((line, idx) => {
+        page.drawText(line, {
+          x: textX,
+          y: topY - 9.5 - idx * lineStep,
+          size: nameFontSize,
+          font: fontBold,
+          color: rgb(0.04, 0.04, 0.06),
+        });
       });
+
+      const afterNameY = topY - 10 - nameLines.length * lineStep - 1.5;
 
       page.drawText(`Fecha: ${fechaEcuador}`, {
         x: textX,
-        y: y + dim.height - 34,
-        size: dim.fontSize - 0.8,
+        y: afterNameY,
+        size: dim.fontSize - 0.9,
         font: fontRegular,
         color: rgb(0.25, 0.25, 0.28),
       });
 
       if (reason || location) {
-        page.drawText(`${cleanReason}${location ? ` · ${location.slice(0, 14)}` : ""}`, {
+        const footerText = `${reason}${location ? ` · ${location}` : ""}`;
+        let footerFontSize = dim.fontSize - 1.1;
+        while (footerFontSize > 4.6 && fontRegular.widthOfTextAtSize(footerText, footerFontSize) > availableWidth) {
+          footerFontSize -= 0.3;
+        }
+        page.drawText(footerText, {
           x: textX,
-          y: y + 8,
-          size: dim.fontSize - 1,
+          y: Math.max(y + 6, afterNameY - 9),
+          size: footerFontSize,
           font: fontRegular,
           color: rgb(0.45, 0.45, 0.5),
         });
