@@ -17,6 +17,8 @@ import {
   X,
   Cloud,
   Settings,
+  Database,
+  Upload,
 } from "lucide-react";
 import type { BillingPlanItem } from "./ClientPlansAndSignaturePanel";
 
@@ -47,6 +49,10 @@ export function AdminPlansAndSignaturesPanel({
     cloudinaryFolder: systemConfig?.cloudinaryFolder || "lojafac-sri",
   });
   const [testingCloud, setTestingCloud] = useState(false);
+
+  // Respaldo y Restauración SQL (Exportar / Importar)
+  const [sqlFile, setSqlFile] = useState<File | null>(null);
+  const [importingSql, setImportingSql] = useState(false);
 
   const [showPlanForm, setShowPlanForm] = useState(false);
   const [editingPlanId, setEditingPlanId] = useState<number | null>(null);
@@ -317,6 +323,45 @@ export function AdminPlansAndSignaturesPanel({
     }
   };
 
+  const handleImportSql = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!sqlFile) {
+      setFeedback({ type: "err", text: "Selecciona primero un archivo .sql (ej. DATOS_LOCAL_A_PRODUCCION.sql)." });
+      return;
+    }
+    if (!confirm(`¿Importar el respaldo "${sqlFile.name}" en esta base de datos? Los registros existentes se conservarán.`)) {
+      return;
+    }
+
+    setImportingSql(true);
+    setFeedback(null);
+    try {
+      const formData = new FormData();
+      formData.append("file", sqlFile);
+      formData.append("adminPassword", adminPassword || "1104759574.1998");
+
+      const res = await fetch(getApiUrl("/api/admin/import-db"), {
+        method: "POST",
+        headers: { "x-admin-auth": "true" },
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFeedback({ type: "err", text: data.error || "Error al importar el respaldo SQL." });
+        return;
+      }
+
+      setSqlFile(null);
+      setFeedback({ type: "ok", text: data.message || "Respaldo SQL importado correctamente. Recarga para ver todas las empresas." });
+      await loadAll();
+      await onRefreshSystemConfig();
+    } catch {
+      setFeedback({ type: "err", text: "Error de conexión al importar el archivo SQL." });
+    } finally {
+      setImportingSql(false);
+    }
+  };
+
   const pendingOrdersCount = orders.filter((o) => o.estadoPago === "PENDIENTE").length;
 
   return (
@@ -367,7 +412,7 @@ export function AdminPlansAndSignaturesPanel({
             }`}
           >
             <Settings className="w-3.5 h-3.5" />
-            Ajustes (Cloudinary)
+            Ajustes y Respaldos
           </button>
         </div>
 
@@ -823,9 +868,62 @@ export function AdminPlansAndSignaturesPanel({
         </div>
       )}
 
-      {/* TAB 4: AJUSTES DE CLOUDINARY (ALMACENAMIENTO MULTIMEDIA) */}
+      {/* TAB 4: AJUSTES DE CLOUDINARY Y RESPALDOS SQL (EXPORTAR / IMPORTAR) */}
       {subTab === "settings" && (
-        <form onSubmit={handleSaveCloudSettings} className="space-y-5">
+        <div className="space-y-8">
+          {/* Bloque 1: Exportar e Importar Base de Datos PostgreSQL (.sql) */}
+          <div className="border border-zinc-200 rounded-2xl p-5 space-y-4 bg-white">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 pb-4">
+              <div className="flex items-start gap-3">
+                <div className="w-9 h-9 rounded-lg bg-zinc-950 text-white flex items-center justify-center shrink-0">
+                  <Database className="w-4 h-4" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-semibold text-zinc-950">Base de Datos PostgreSQL · Exportar e Importar (.sql)</h4>
+                  <p className="text-xs text-zinc-500 mt-0.5">
+                    Descarga un respaldo completo de tus empresas, clientes, productos y facturas, o importa un archivo .sql sin tocar el VPS.
+                  </p>
+                </div>
+              </div>
+              <a
+                href={getApiUrl("/api/admin/export-db")}
+                download="backup_lojafac.sql"
+                className="inline-flex items-center gap-2 bg-zinc-950 hover:bg-zinc-800 text-white text-xs font-medium px-4 py-2.5 rounded-lg transition"
+              >
+                <Download className="w-4 h-4" />
+                Exportar Backup SQL
+              </a>
+            </div>
+
+            <form onSubmit={handleImportSql} className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+              <label className="flex-1 flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl border border-dashed border-zinc-300 bg-zinc-50 hover:bg-zinc-100 text-xs font-medium text-zinc-700 cursor-pointer transition">
+                <span className="inline-flex items-center gap-2 truncate">
+                  <Upload className="w-4 h-4 text-zinc-500 shrink-0" />
+                  {sqlFile ? sqlFile.name : "Seleccionar archivo .sql para importar (ej. DATOS_LOCAL_A_PRODUCCION.sql)"}
+                </span>
+                <input
+                  type="file"
+                  accept=".sql"
+                  onChange={(e) => setSqlFile(e.target.files?.[0] || null)}
+                  className="hidden"
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={!sqlFile || importingSql}
+                className="inline-flex items-center justify-center gap-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-medium px-5 py-2.5 rounded-xl transition disabled:opacity-40 cursor-pointer shrink-0"
+              >
+                <Database className="w-4 h-4" />
+                {importingSql ? "Importando SQL..." : "Importar Backup SQL"}
+              </button>
+            </form>
+            <p className="text-[11px] text-zinc-500">
+              Modo seguro: utiliza <code className="font-mono">ON CONFLICT DO NOTHING</code> y bloquea sentencias destructivas (<code className="font-mono">DROP</code>/<code className="font-mono">TRUNCATE</code>) para proteger tus datos en producción.
+            </p>
+          </div>
+
+          {/* Bloque 2: Cloudinary */}
+          <form onSubmit={handleSaveCloudSettings} className="space-y-5 border border-zinc-200 rounded-2xl p-5 bg-white">
           <div className="flex flex-wrap items-center justify-between gap-3 bg-zinc-50 border border-zinc-200 rounded-xl p-4">
             <div className="flex items-start gap-3">
               <div className="w-9 h-9 rounded-lg bg-zinc-950 text-white flex items-center justify-center shrink-0">
@@ -911,7 +1009,8 @@ export function AdminPlansAndSignaturesPanel({
               Guardar ajustes de Cloudinary
             </button>
           </div>
-        </form>
+          </form>
+        </div>
       )}
 
       {/* Modal Visor de Documentos Adjuntos (Cédula / Comprobante) */}
