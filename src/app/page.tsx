@@ -478,6 +478,7 @@ export default function Home() {
   const [testEmailResult, setTestEmailResult] = useState<{ success: boolean; message: string; messageId?: string } | null>(null);
 
   // --- FILTROS Y PAGINACIÓN DEL HISTORIAL SRI ---
+  const [dashboardInvoices, setDashboardInvoices] = useState<Invoice[]>([]);
   const [historySearch, setHistorySearch] = useState("");
   const [historyStartDate, setHistoryStartDate] = useState("");
   const [historyEndDate, setHistoryEndDate] = useState("");
@@ -486,7 +487,7 @@ export default function Home() {
   const [historyPagination, setHistoryPagination] = useState({
     total: 0,
     page: 1,
-    limit: 30,
+    limit: 15,
     totalPages: 1,
   });
 
@@ -533,6 +534,7 @@ export default function Home() {
         setCancelModalInvoice(null);
         setCancelMotivo("");
         fetchInvoices();
+        fetchDashboardInvoices();
       } else {
         alert(result.error || "Fallo al procesar la acción.");
       }
@@ -882,6 +884,7 @@ export default function Home() {
         fetchEmissionPoints();
         fetchEstablishments(true);
         fetchInvoices();
+        fetchDashboardInvoices();
         fetchMembershipRequests();
         fetchApiKey();
       } else if (isAdminLoggedIn) {
@@ -1036,6 +1039,18 @@ export default function Home() {
     }
   };
 
+  const fetchDashboardInvoices = async () => {
+    try {
+      const result = await safeFetch("/api/invoices?all=true&summary=true");
+      if (result.ok) {
+        const list = Array.isArray(result.data) ? result.data : (result.data.invoices || []);
+        setDashboardInvoices(list);
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
   const fetchInvoices = async (
     page = historyPage,
     search = historySearch,
@@ -1048,7 +1063,7 @@ export default function Home() {
       setLoadingInvoices(true);
       const params = new URLSearchParams();
       params.set("page", String(page));
-      params.set("limit", "30");
+      params.set("limit", "15");
       if (search) params.set("search", search);
       if (startDate) params.set("startDate", startDate);
       if (endDate) params.set("endDate", endDate);
@@ -1061,13 +1076,13 @@ export default function Home() {
       if (result.ok) {
         if (Array.isArray(result.data)) {
           setInvoices(result.data);
-          setHistoryPagination({ total: result.data.length, page: 1, limit: 30, totalPages: 1 });
+          setHistoryPagination({ total: result.data.length, page: 1, limit: 15, totalPages: 1 });
         } else {
           setInvoices(result.data.invoices || []);
           setHistoryPagination({
             total: result.data.total || 0,
             page: result.data.page || 1,
-            limit: result.data.limit || 30,
+            limit: result.data.limit || 15,
             totalPages: result.data.totalPages || 1,
           });
         }
@@ -1521,6 +1536,7 @@ export default function Home() {
     setIsAdminLoggedIn(false);
     setIssuer(null);
     setInvoices([]);
+    setDashboardInvoices([]);
     setActiveTab("dashboard");
   };
 
@@ -2722,6 +2738,7 @@ export default function Home() {
     setClientSearch("");
     setProductSearch("");
     fetchInvoices();
+    fetchDashboardInvoices();
     fetchEmissionPoints();
     fetchIssuer(); // Recargar billetera/saldo
     fetchClients(); // Refrescar catálogo de clientes autocompletables
@@ -2850,6 +2867,7 @@ export default function Home() {
     // Limpiar formulario y refrescar datos
     setInvoiceForm({ clientId: "", formaPago: "01", items: [{ productId: "", cantidad: "1", descuento: "0" }] });
     fetchInvoices();
+    fetchDashboardInvoices();
     fetchEmissionPoints();
     fetchIssuer(); // Recargar billetera/saldo
   };
@@ -2868,6 +2886,7 @@ export default function Home() {
       if (result.ok) {
         alert(result.data.message || "Estado actualizado con éxito.");
         fetchInvoices();
+        fetchDashboardInvoices();
       } else {
         alert(result.error || "Fallo en la re-consulta.");
       }
@@ -3082,6 +3101,7 @@ export default function Home() {
     setPOSCart([]);
     setPosCashReceived("");
     fetchInvoices();
+    fetchDashboardInvoices();
     fetchEmissionPoints();
     fetchIssuer(); // Recargar billetera/saldo
   };
@@ -3125,7 +3145,8 @@ export default function Home() {
     const thisMonth = now.getMonth();
     const thisYear = now.getFullYear();
 
-    return invoices.filter((inv) => {
+    const sourceInvoices = dashboardInvoices.length > 0 ? dashboardInvoices : invoices;
+    return sourceInvoices.filter((inv) => {
       const invDate = new Date(inv.fechaEmision);
       if (statsPeriodFilter === "HOY") {
         return (
@@ -3451,7 +3472,7 @@ export default function Home() {
               <>
                 {userRole === "ADMIN" && (
                   <button
-                    onClick={() => { setActiveTab("dashboard"); setIsMobileSidebarOpen(false); }}
+                    onClick={() => { setActiveTab("dashboard"); setIsMobileSidebarOpen(false); fetchDashboardInvoices(); }}
                     className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 ${
                       activeTab === "dashboard"
                         ? "bg-zinc-900 text-white shadow-xs"
@@ -11616,7 +11637,9 @@ curl -X GET "${originUrl}/api/v1/emission-points" \\
           }}
           getApiUrl={getApiUrl}
           onImported={() => {
-            fetchInvoices();
+            fetchInvoices(1);
+            setHistoryPage(1);
+            fetchDashboardInvoices();
             fetchClients();
             fetchProducts();
           }}

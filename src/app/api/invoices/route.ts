@@ -27,8 +27,9 @@ export async function GET(request: Request) {
     const endDate = searchParams.get("endDate") || "";
     const status = searchParams.get("status") || "";
     const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
-    const limit = Math.max(1, parseInt(searchParams.get("limit") || "30", 10));
+    const limit = Math.max(1, parseInt(searchParams.get("limit") || "15", 10));
     const isAll = searchParams.get("all") === "true";
+    const isSummary = searchParams.get("summary") === "true";
 
     const where: any = {};
 
@@ -87,6 +88,55 @@ export async function GET(request: Request) {
     }
 
     const total = await db.invoice.count({ where });
+
+    if (isSummary) {
+      const summaryInvoices = await db.invoice.findMany({
+        where,
+        select: {
+          id: true,
+          secuencial: true,
+          establecimiento: true,
+          puntoEmision: true,
+          estado: true,
+          fechaEmision: true,
+          subtotal0: true,
+          subtotalIva: true,
+          valorIva: true,
+          total: true,
+          formaPago: true,
+          client: {
+            select: {
+              id: true,
+              nombres: true,
+              identificacion: true,
+            },
+          },
+          items: {
+            select: {
+              cantidad: true,
+              total: true,
+              product: {
+                select: {
+                  id: true,
+                  codigoPrincipal: true,
+                  nombre: true,
+                },
+              },
+            },
+          },
+        },
+        orderBy: [
+          { fechaEmision: "desc" },
+          { secuencial: "desc" },
+          { id: "desc" },
+        ],
+      });
+
+      return NextResponse.json({
+        invoices: summaryInvoices,
+        total: summaryInvoices.length,
+      });
+    }
 
     const take = isAll ? undefined : limit;
     const skip = isAll ? undefined : (page - 1) * limit;
