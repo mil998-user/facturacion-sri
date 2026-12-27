@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+
+export const dynamic = "force-dynamic";
 import { generateInvoiceXml } from "@/lib/sri/xml-generator";
 import { getEcuadorDateParts } from "@/lib/sri/sri-utils";
 import { signDocument } from "@/lib/sri/sri-signer";

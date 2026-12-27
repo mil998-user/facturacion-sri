@@ -439,7 +439,7 @@ export default function Home() {
   // --- ESTADOS DE APORTES ADMINISTRATIVOS SAAS ---
   const [adminPaymentRequests, setAdminPaymentRequests] = useState<any[]>([]);
   const [loadingAdminRequests, setLoadingAdminRequests] = useState(false);
-  const [statsPeriodFilter, setStatsPeriodFilter] = useState<"HOY" | "ESTE_MES" | "ESTE_ANO" | "TODO">("ESTE_MES");
+  const [statsPeriodFilter, setStatsPeriodFilter] = useState<"HOY" | "ESTE_MES" | "ESTE_ANO" | "TODO">("TODO");
 
   const addNotification = (title: string, description: string, type: "success" | "warning" | "info") => {
     const newNotif = {
@@ -1041,7 +1041,9 @@ export default function Home() {
 
   const fetchDashboardInvoices = async () => {
     try {
-      const result = await safeFetch("/api/invoices?all=true&summary=true");
+      const result = await safeFetch(`/api/invoices?all=true&summary=true&_t=${Date.now()}`, {
+        cache: "no-store",
+      });
       if (result.ok) {
         const list = Array.isArray(result.data) ? result.data : (result.data.invoices || []);
         setDashboardInvoices(list);
@@ -1548,6 +1550,8 @@ export default function Home() {
     localStorage.setItem("userRole", "ADMIN");
     localStorage.removeItem("operatorEmissionPoint");
     setActiveIssuerId(targetId);
+    setDashboardInvoices([]);
+    setInvoices([]);
     setIsImpersonating(true);
     setIsAdminLoggedIn(false);
     setUserRole("ADMIN");
@@ -11639,6 +11643,7 @@ curl -X GET "${originUrl}/api/v1/emission-points" \\
           onImported={() => {
             fetchInvoices(1);
             setHistoryPage(1);
+            setStatsPeriodFilter("TODO");
             fetchDashboardInvoices();
             fetchClients();
             fetchProducts();
