@@ -87,7 +87,11 @@ export async function GET(request: Request) {
         issuer: true,
         emissionPoint: true,
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: [
+        { fechaEmision: "desc" },
+        { secuencial: "desc" },
+        { id: "desc" },
+      ],
     });
 
     // Resolver exactamente la empresa correspondiente

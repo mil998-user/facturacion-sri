@@ -171,7 +171,11 @@ export async function GET(request: Request) {
           },
         },
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: [
+        { fechaEmision: "desc" },
+        { secuencial: "desc" },
+        { id: "desc" },
+      ],
       take,
       skip,
     });
