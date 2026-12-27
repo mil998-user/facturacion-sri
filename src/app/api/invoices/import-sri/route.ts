@@ -48,6 +48,21 @@ function inferTipoIdentificacion(id: string): string {
   return "06";
 }
 
+function isPlaceholderEmail(val?: string | null): boolean {
+  const s = (val || "").trim().toLowerCase();
+  return !s || s === "cliente@email.com" || s === "sin@correo.com" || s === "s/n";
+}
+
+function isPlaceholderPhone(val?: string | null): boolean {
+  const s = (val || "").trim();
+  return !s || s === "0999999999" || s === "9999999999" || s === "0000000000" || s.toLowerCase() === "s/n";
+}
+
+function isPlaceholderAddress(val?: string | null): boolean {
+  const s = (val || "").trim().toLowerCase();
+  return !s || s === "s/n" || s === "sin direccion" || s === "sin dirección" || s === "n/a" || s === "-";
+}
+
 export interface PdfFallbackRecord {
   claveAcceso: string;
   fecha?: string;
@@ -59,10 +74,19 @@ export interface PdfFallbackRecord {
   estadoFiscal?: string;
 }
 
+export interface BulkClientRecord {
+  identificacion: string;
+  nombres: string;
+  mail?: string;
+  celular?: string;
+  direccion?: string;
+  tipoIdentificacion?: string;
+}
+
 export interface ImportItemResult {
   claveAcceso: string;
   secuencial: string;
-  status: "imported" | "imported_pdf" | "exists" | "not_authorized" | "wrong_ruc" | "not_invoice" | "error";
+  status: "imported" | "updated" | "imported_pdf" | "exists" | "not_authorized" | "wrong_ruc" | "not_invoice" | "error";
   clientName?: string;
   total?: number;
   fechaEmision?: string;
@@ -72,10 +96,11 @@ export interface ImportItemResult {
 async function importFromFacturaXml(
   issuer: { id: number; ruc: string },
   emissionPoints: Array<{ id: number; establecimiento: string; puntoEmision: string }>,
-  rawXml: string
+  rawXml: string,
+  updateExisting = false
 ): Promise<ImportItemResult> {
   // Soporta XML envuelto en <autorizacion><comprobante><![CDATA[...]]></comprobante></autorizacion> o <factura> directo
-  let outerParsed = xmlParser.parse(rawXml);
+  const outerParsed = xmlParser.parse(rawXml);
   let facturaXmlStr = rawXml;
   let factura = outerParsed?.factura;
 
@@ -97,6 +122,7 @@ async function importFromFacturaXml(
   const infoTrib = factura.infoTributaria;
   const infoFac = factura.infoFactura;
   const claveAcceso = String(infoTrib.claveAcceso || "").replace(/\D/g, "");
+  const codDoc = String(infoTrib.codDoc || claveAcceso.slice(8, 10)).padStart(2, "0");
   const estab = String(infoTrib.estab || "001").padStart(3, "0");
   const ptoEmi = String(infoTrib.ptoEmi || "001").padStart(3, "0");
   const secuencial = String(infoTrib.secuencial || "000000001").padStart(9, "0");
@@ -113,6 +139,15 @@ async function importFromFacturaXml(
     };
   }
 
+  if (codDoc !== "01") {
+    return {
+      claveAcceso,
+      secuencial: numeroFactura,
+      status: "not_invoice",
+      message: `Comprobante tipo ${codDoc} omitido (solo se importan Facturas tipo 01).`,
+    };
+  }
+
   if (rucXml !== issuer.ruc) {
     return {
       claveAcceso,
@@ -124,9 +159,10 @@ async function importFromFacturaXml(
 
   const existing = await db.invoice.findUnique({
     where: { claveAcceso },
-    select: { id: true, total: true },
+    select: { id: true, total: true, xmlAutorizado: true },
   });
-  if (existing) {
+
+  if (existing && !updateExisting) {
     return {
       claveAcceso,
       secuencial: numeroFactura,
@@ -142,6 +178,7 @@ async function importFromFacturaXml(
   const camposAdicionales = toArray(factura.infoAdicional?.campoAdicional);
   let clientEmail = "";
   let clientPhone = "";
+  let clientAddressExtra = "";
   for (const campo of camposAdicionales) {
     const nombre = String(campo?.["@_nombre"] || "").toLowerCase();
     const valor = String(campo?.["#text"] ?? (typeof campo === "string" ? campo : "")).trim();
@@ -152,6 +189,9 @@ async function importFromFacturaXml(
     if (!clientPhone && (nombre.includes("tel") || nombre.includes("cel") || nombre.includes("movil") || nombre.includes("phone"))) {
       clientPhone = valor;
     }
+    if (!clientAddressExtra && (nombre.includes("dir") || nombre.includes("ciudad"))) {
+      clientAddressExtra = valor;
+    }
   }
 
   const identificacionComprador = String(infoFac.identificacionComprador || "9999999999999").trim();
@@ -159,7 +199,7 @@ async function importFromFacturaXml(
   const tipoIdentificacionComprador = String(
     infoFac.tipoIdentificacionComprador || inferTipoIdentificacion(identificacionComprador)
   ).trim();
-  const direccionComprador = String(infoFac.direccionComprador || "S/N").trim();
+  const direccionComprador = String(infoFac.direccionComprador || clientAddressExtra || "S/N").trim();
 
   const totalImpuestos = toArray(infoFac.totalConImpuestos?.totalImpuesto);
   let subtotal0 = 0;
@@ -196,9 +236,9 @@ async function importFromFacturaXml(
   });
 
   if (clientObj) {
-    const shouldUpdateEmail = clientEmail && (!clientObj.mail || clientObj.mail === "cliente@email.com");
-    const shouldUpdatePhone = clientPhone && (!clientObj.celular || clientObj.celular === "0999999999");
-    const shouldUpdateDir = direccionComprador && direccionComprador !== "S/N" && (!clientObj.direccion || clientObj.direccion === "S/N");
+    const shouldUpdateEmail = !isPlaceholderEmail(clientEmail) && isPlaceholderEmail(clientObj.mail);
+    const shouldUpdatePhone = !isPlaceholderPhone(clientPhone) && isPlaceholderPhone(clientObj.celular);
+    const shouldUpdateDir = !isPlaceholderAddress(direccionComprador) && isPlaceholderAddress(clientObj.direccion);
 
     if (shouldUpdateEmail || shouldUpdatePhone || shouldUpdateDir) {
       clientObj = await db.client.update({
@@ -288,6 +328,44 @@ async function importFromFacturaXml(
     (ep) => ep.establecimiento === estab && ep.puntoEmision === ptoEmi
   );
 
+  if (existing) {
+    // Modo reparación: actualizar factura existente con datos reales del XML y reemplazar ítems genéricos
+    await db.$transaction([
+      db.invoiceItem.deleteMany({ where: { invoiceId: existing.id } }),
+      db.invoice.update({
+        where: { id: existing.id },
+        data: {
+          clientId: clientObj.id,
+          emissionPointId: matchedEp?.id ?? undefined,
+          establecimiento: estab,
+          puntoEmision: ptoEmi,
+          secuencial,
+          xmlAutorizado: facturaXmlStr,
+          estado: "AUTORIZADA",
+          fechaEmision,
+          tipoAmbiente: ambienteClave,
+          subtotal0: Number(subtotal0.toFixed(2)),
+          subtotalIva: Number(subtotalIva.toFixed(2)),
+          valorIva: Number(valorIva.toFixed(2)),
+          total: Number(importeTotal.toFixed(2)),
+          formaPago,
+          observaciones: "Factura histórica completa sincronizada desde XML oficial SRI.",
+          items: { create: itemsToCreate },
+        },
+      }),
+    ]);
+
+    return {
+      claveAcceso,
+      secuencial: numeroFactura,
+      status: "updated",
+      clientName: razonSocialComprador,
+      total: Number(importeTotal.toFixed(2)),
+      fechaEmision: fechaEmisionStr,
+      message: "Corregida con XML oficial, montos reales e ítems detallados.",
+    };
+  }
+
   await db.invoice.create({
     data: {
       issuerId: issuer.id,
@@ -337,6 +415,78 @@ export async function POST(request: Request) {
 
     const body = await request.json();
     const allowPdfFallback: boolean = body?.allowPdfFallback !== false;
+    const updateExisting: boolean = Boolean(body?.updateExisting);
+
+    // 0) Sincronización / enriquecimiento masivo de Clientes (sin duplicar ni perder datos reales)
+    if (Array.isArray(body?.clients) && body.clients.length > 0) {
+      const clientBatch: BulkClientRecord[] = body.clients.slice(0, 100);
+      let created = 0;
+      let updated = 0;
+      let skipped = 0;
+
+      for (const c of clientBatch) {
+        const identificacion = String(c?.identificacion || "").trim();
+        const nombres = String(c?.nombres || "").trim().toUpperCase();
+        if (!identificacion || !nombres) {
+          skipped++;
+          continue;
+        }
+
+        const cleanMail = String(c?.mail || "").trim();
+        const cleanCel = String(c?.celular || "").trim();
+        const cleanDir = String(c?.direccion || "").trim();
+        const tipoId = String(c?.tipoIdentificacion || inferTipoIdentificacion(identificacion)).trim();
+
+        const existingClient = await db.client.findUnique({
+          where: { identificacion },
+        });
+
+        let clientId: number;
+        if (existingClient) {
+          const nextMail = !isPlaceholderEmail(cleanMail) ? cleanMail : existingClient.mail;
+          const nextCel = !isPlaceholderPhone(cleanCel) ? cleanCel : existingClient.celular;
+          const nextDir = !isPlaceholderAddress(cleanDir) ? cleanDir : existingClient.direccion;
+          const nextNombres = nombres.length > existingClient.nombres.length ? nombres : existingClient.nombres;
+
+          await db.client.update({
+            where: { id: existingClient.id },
+            data: {
+              nombres: nextNombres,
+              tipoIdentificacion: tipoId || existingClient.tipoIdentificacion,
+              mail: nextMail,
+              celular: nextCel,
+              direccion: nextDir,
+            },
+          });
+          clientId = existingClient.id;
+          updated++;
+        } else {
+          const newClient = await db.client.create({
+            data: {
+              identificacion,
+              nombres,
+              tipoIdentificacion: tipoId,
+              mail: !isPlaceholderEmail(cleanMail) ? cleanMail : "cliente@email.com",
+              celular: !isPlaceholderPhone(cleanCel) ? cleanCel : "0999999999",
+              direccion: !isPlaceholderAddress(cleanDir) ? cleanDir : "S/N",
+            },
+          });
+          clientId = newClient.id;
+          created++;
+        }
+
+        await db.issuerClient.upsert({
+          where: { issuerId_clientId: { issuerId: issuer.id, clientId } },
+          create: { issuerId: issuer.id, clientId },
+          update: {},
+        });
+      }
+
+      return NextResponse.json({
+        success: true,
+        clientsSummary: { processed: clientBatch.length, created, updated, skipped },
+      });
+    }
 
     const emissionPoints = await db.emissionPoint.findMany({
       where: { issuerId: issuer.id },
@@ -344,18 +494,25 @@ export async function POST(request: Request) {
 
     const results: ImportItemResult[] = [];
     let importedCount = 0;
+    let updatedCount = 0;
     let importedPdfCount = 0;
     let existsCount = 0;
     let notAuthorizedCount = 0;
     let errorCount = 0;
 
-    // A) Importación directa de archivos XML oficiales del SRI
+    // A) Importación directa de archivos XML oficiales del SRI (con opción de reparar existentes)
     if (Array.isArray(body?.xmlFiles) && body.xmlFiles.length > 0) {
       const xmlBatch = body.xmlFiles.slice(0, 25);
       for (const fileObj of xmlBatch) {
         try {
-          const resItem = await importFromFacturaXml(issuer, emissionPoints, String(fileObj?.content || ""));
+          const resItem = await importFromFacturaXml(
+            issuer,
+            emissionPoints,
+            String(fileObj?.content || ""),
+            updateExisting
+          );
           if (resItem.status === "imported") importedCount++;
+          else if (resItem.status === "updated") updatedCount++;
           else if (resItem.status === "exists") existsCount++;
           else errorCount++;
           results.push(resItem);
@@ -370,11 +527,23 @@ export async function POST(request: Request) {
         }
       }
 
+      // Limpiar producto temporal HIST-SRI si ya no tiene ítems referenciándolo
+      if (body?.cleanupPlaceholder) {
+        const histProd = await db.product.findUnique({
+          where: { issuerId_codigoPrincipal: { issuerId: issuer.id, codigoPrincipal: "HIST-SRI" } },
+          select: { id: true, _count: { select: { invoiceItems: true } } },
+        });
+        if (histProd && histProd._count.invoiceItems === 0) {
+          await db.product.delete({ where: { id: histProd.id } }).catch(() => {});
+        }
+      }
+
       return NextResponse.json({
         success: true,
         summary: {
           processed: xmlBatch.length,
           imported: importedCount,
+          updated: updatedCount,
           importedPdf: importedPdfCount,
           exists: existsCount,
           notAuthorized: notAuthorizedCount,
@@ -424,7 +593,6 @@ export async function POST(request: Request) {
 
     const batch = normalizedRecords.slice(0, 25);
 
-    // Asegurar producto genérico de respaldo solo si se requiere fallback PDF
     let historicalProduct: { id: number } | null = null;
     const getHistoricalProduct = async () => {
       if (historicalProduct) return historicalProduct;
@@ -513,17 +681,16 @@ export async function POST(request: Request) {
           Boolean(rec.persona || rec.identificacion) &&
           isAuthorizedOrCompletedInPdf;
 
-        // Calcular antigüedad de la factura a partir de la clave de acceso (DDMMYYYY)
         const invoiceDateFromKey = parseEcuadorDate(rec.fecha, claveAcceso);
         const ageDays = (Date.now() - invoiceDateFromKey.getTime()) / (1000 * 60 * 60 * 24);
 
-        // 1. Consultar XML oficial en vivo al SRI (si tiene <= 95 días o no hay respaldo PDF)
         let aut: Awaited<ReturnType<typeof sriClient.autorizacionComprobante>> | null = null;
         if (!isValidHistoricalPdf || ageDays <= 95) {
           aut = await sriClient.autorizacionComprobante(claveAcceso, ambienteClave);
           if (aut.estado === "AUTORIZADO" && aut.comprobanteXml) {
-            const xmlRes = await importFromFacturaXml(issuer, emissionPoints, aut.comprobanteXml);
+            const xmlRes = await importFromFacturaXml(issuer, emissionPoints, aut.comprobanteXml, updateExisting);
             if (xmlRes.status === "imported") importedCount++;
+            else if (xmlRes.status === "updated") updatedCount++;
             else if (xmlRes.status === "exists") existsCount++;
             else errorCount++;
             results.push(xmlRes);
@@ -531,7 +698,6 @@ export async function POST(request: Request) {
           }
         }
 
-        // 2. Respaldo histórico desde datos del PDF (AUTORIZADO o COMPLETADO) cuando el SRI ya archivó el XML
         if (isValidHistoricalPdf) {
           const identificacion = String(rec.identificacion || "9999999999999").trim();
           const nombres = String(rec.persona || "CONSUMIDOR FINAL").trim().toUpperCase();
@@ -617,7 +783,6 @@ export async function POST(request: Request) {
           continue;
         }
 
-        // 3. Realmente no autorizada o sin datos de respaldo
         notAuthorizedCount++;
         const sriMsg =
           aut?.mensajes?.[0]?.informacionAdicional ||
@@ -646,6 +811,7 @@ export async function POST(request: Request) {
       summary: {
         processed: batch.length,
         imported: importedCount,
+        updated: updatedCount,
         importedPdf: importedPdfCount,
         exists: existsCount,
         notAuthorized: notAuthorizedCount,

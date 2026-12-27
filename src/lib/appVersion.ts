@@ -1,9 +1,9 @@
 export const APP_VERSION_INFO = {
-  version: "1.5.3",
+  version: "1.6.0",
   // Se actualiza junto a los despliegues relevantes para identificar rápidamente qué release está en vivo
-  releaseCode: "2026.12.27-history-sort",
-  releaseTitle: "Orden cronológico real en Historial SRI y reportes (última emitida primero)",
-  releaseDate: "2026-12-27T22:24:00Z",
+  releaseCode: "2026.12.27-guibis-full-sync",
+  releaseTitle: "Importador completo: Reparación de facturas con XML oficial + Directorio de Clientes",
+  releaseDate: "2026-12-27T22:45:00Z",
   githubOwner: "mil998-user",
   githubRepo: "facturacion-sri",
   githubBranch: "main",
