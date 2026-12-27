@@ -10,6 +10,7 @@ import { GUIDED_TOURS, type GuidedTour, type TourCheckKey } from "@/lib/guidedTo
 import { GuidedTourOverlay } from "@/components/GuidedTourOverlay";
 import { TutorialsHub } from "@/components/TutorialsHub";
 import { PdfSignerWorkspace } from "@/components/PdfSignerWorkspace";
+import { AdminVersionBanner } from "@/components/AdminVersionBanner";
 import {
   FileText,
   Users,
@@ -6567,6 +6568,9 @@ export default function Home() {
               </div>
             </div>
           )}
+
+          {/* BANNER DE VERSIÓN Y ESTADO DE DESPLIEGUE (SOLO SUPER ADMIN) */}
+          {isAdminLoggedIn && <AdminVersionBanner getApiUrl={getApiUrl} />}
 
           {/* TAB: SUPER ADMINISTRADOR SAAS */}
           {/* TAB: SUPER ADMINISTRADOR - APROBACIONES DE PAGOS */}

@@ -27,6 +27,7 @@ ENV DIRECT_URL="postgresql://postgres:postgres@localhost:5432/facturacion_sri?sc
 
 RUN npx prisma generate
 RUN npm run build
+RUN date -u +"%Y-%m-%dT%H:%M:%SZ" > /app/.build-time
 
 # Imagen de producción ligera
 FROM node:20-alpine AS runner
@@ -47,6 +48,7 @@ COPY --from=builder /app/.next ./.next
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/prisma ./prisma
 COPY --from=builder /app/src/generated ./src/generated
+COPY --from=builder /app/.build-time ./.build-time
 
 EXPOSE 5005
 
