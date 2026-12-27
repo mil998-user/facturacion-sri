@@ -410,6 +410,10 @@ export default function ImportSriInvoicesModal({
   ).length;
   const progressPct = progress.total > 0 ? Math.round((progress.current / progress.total) * 100) : 0;
   const structuredPdfCount = detectedRecords.filter((r) => Boolean(r.persona || r.identificacion)).length;
+  const readyPdfCount = detectedRecords.filter((r) => {
+    const est = String(r.estadoFiscal || "").toUpperCase();
+    return Boolean(r.persona || r.identificacion) && (est === "AUTORIZADO" || est === "AUTORIZADA" || est === "COMPLETADO" || est === "COMPLETADA" || est === "");
+  }).length;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/60 backdrop-blur-xs p-4">
@@ -581,8 +585,10 @@ export default function ImportSriInvoicesModal({
                   </p>
                   {structuredPdfCount > 0 && (
                     <p className="text-[11px] text-emerald-800">
-                      Respaldo PDF activo para {structuredPdfCount} registros (se importarán incluso si el SRI ya los
-                      archivó por antigüedad).
+                      Listas para importar: <strong>{readyPdfCount}</strong> facturas emitidas (AUTORIZADO / COMPLETADO).
+                      {structuredPdfCount > readyPdfCount && (
+                        <> Se omitirán {structuredPdfCount - readyPdfCount} marcadas como Pendiente / No Autorizado.</>
+                      )}
                     </p>
                   )}
                   {otherRucCount > 0 && (

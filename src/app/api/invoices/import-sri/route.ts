@@ -500,29 +500,38 @@ export async function POST(request: Request) {
       }
 
       try {
-        // 1. Intentar descargar el XML oficial en vivo desde el SRI
-        const aut = await sriClient.autorizacionComprobante(claveAcceso, ambienteClave);
-
-        if (aut.estado === "AUTORIZADO" && aut.comprobanteXml) {
-          const xmlRes = await importFromFacturaXml(issuer, emissionPoints, aut.comprobanteXml);
-          if (xmlRes.status === "imported") importedCount++;
-          else if (xmlRes.status === "exists") existsCount++;
-          else errorCount++;
-          results.push(xmlRes);
-          continue;
-        }
-
-        // 2. Respaldo histórico desde datos del PDF cuando el SRI ya archivó la factura (>60 días)
         const estadoPdf = String(rec.estadoFiscal || "").toUpperCase();
+        const isAuthorizedOrCompletedInPdf =
+          estadoPdf === "AUTORIZADO" ||
+          estadoPdf === "AUTORIZADA" ||
+          estadoPdf === "COMPLETADO" ||
+          estadoPdf === "COMPLETADA" ||
+          estadoPdf === "";
+
         const isValidHistoricalPdf =
           allowPdfFallback &&
           Boolean(rec.persona || rec.identificacion) &&
-          estadoPdf !== "NOAUTORIZADO" &&
-          estadoPdf !== "NO AUTORIZADO" &&
-          estadoPdf !== "ANULADO" &&
-          estadoPdf !== "RECHAZADO" &&
-          estadoPdf !== "PENDIENTE";
+          isAuthorizedOrCompletedInPdf;
 
+        // Calcular antigüedad de la factura a partir de la clave de acceso (DDMMYYYY)
+        const invoiceDateFromKey = parseEcuadorDate(rec.fecha, claveAcceso);
+        const ageDays = (Date.now() - invoiceDateFromKey.getTime()) / (1000 * 60 * 60 * 24);
+
+        // 1. Consultar XML oficial en vivo al SRI (si tiene <= 95 días o no hay respaldo PDF)
+        let aut: Awaited<ReturnType<typeof sriClient.autorizacionComprobante>> | null = null;
+        if (!isValidHistoricalPdf || ageDays <= 95) {
+          aut = await sriClient.autorizacionComprobante(claveAcceso, ambienteClave);
+          if (aut.estado === "AUTORIZADO" && aut.comprobanteXml) {
+            const xmlRes = await importFromFacturaXml(issuer, emissionPoints, aut.comprobanteXml);
+            if (xmlRes.status === "imported") importedCount++;
+            else if (xmlRes.status === "exists") existsCount++;
+            else errorCount++;
+            results.push(xmlRes);
+            continue;
+          }
+        }
+
+        // 2. Respaldo histórico desde datos del PDF (AUTORIZADO o COMPLETADO) cuando el SRI ya archivó el XML
         if (isValidHistoricalPdf) {
           const identificacion = String(rec.identificacion || "9999999999999").trim();
           const nombres = String(rec.persona || "CONSUMIDOR FINAL").trim().toUpperCase();
@@ -611,9 +620,9 @@ export async function POST(request: Request) {
         // 3. Realmente no autorizada o sin datos de respaldo
         notAuthorizedCount++;
         const sriMsg =
-          aut.mensajes?.[0]?.informacionAdicional ||
-          aut.mensajes?.[0]?.mensaje ||
-          `Comprobante no disponible en Web Service SRI (${aut.estado || "NO AUTORIZADO"}).`;
+          aut?.mensajes?.[0]?.informacionAdicional ||
+          aut?.mensajes?.[0]?.mensaje ||
+          `Comprobante no disponible en Web Service SRI (${aut?.estado || "NO AUTORIZADO"}).`;
         results.push({
           claveAcceso,
           secuencial: numeroFactura,
