@@ -528,9 +528,21 @@ export async function POST(request: Request) {
     const direccionEstablecimientoFinal = activeEstablishmentObj?.direccion || issuer.direccion;
     const effectiveObligado = activeEstablishmentObj?.obligadoContabilidad ?? issuer.obligadoContabilidad;
     const effectiveRegimen = activeEstablishmentObj?.regimen || issuer.regimen;
-    const effectiveAmbiente = activeEstablishmentObj?.ambiente ?? issuer.ambiente;
+    // En el establecimiento principal, el ambiente de Configuración Emisor (issuer.ambiente) siempre prevalece;
+    // en sucursales secundarias usa el suyo o hereda el del emisor.
+    const effectiveAmbiente = activeEstablishmentObj?.esPrincipal
+      ? issuer.ambiente
+      : (activeEstablishmentObj?.ambiente ?? issuer.ambiente);
     const effectiveLogo = activeEstablishmentObj?.logo || issuer.logo;
     const effectiveEmail = activeEstablishmentObj?.email || issuer.email;
+
+    // Asegurar que la factura guarde el mismo tipoAmbiente efectivo
+    if (invoice.tipoAmbiente !== effectiveAmbiente) {
+      await db.invoice.update({
+        where: { id: invoice.id },
+        data: { tipoAmbiente: effectiveAmbiente },
+      });
+    }
 
     // 8. Generar el XML de la factura y su Clave de Acceso
     const xmlGenResult = generateInvoiceXml({
@@ -593,8 +605,8 @@ export async function POST(request: Request) {
       },
     });
 
-    // 9. Enviar Comprobante al Web Service de Recepción del SRI (SOAP)
-    const recepcionResponse = await sriClient.validarComprobante(signResult.xmlSignedBase64, issuer.ambiente);
+    // 9. Enviar Comprobante al Web Service de Recepción del SRI (SOAP) usando el MISMO effectiveAmbiente del XML
+    const recepcionResponse = await sriClient.validarComprobante(signResult.xmlSignedBase64, effectiveAmbiente);
     
     if (recepcionResponse.estado === "DEVUELTA" || recepcionResponse.estado === "ERROR") {
       const errorMsg = recepcionResponse.mensajes
@@ -628,7 +640,7 @@ export async function POST(request: Request) {
     for (let intento = 1; intento <= 3; intento++) {
       await new Promise((res) => setTimeout(res, 2000));
       
-      autorizacionResponse = await sriClient.autorizacionComprobante(claveAcceso, issuer.ambiente);
+      autorizacionResponse = await sriClient.autorizacionComprobante(claveAcceso, effectiveAmbiente);
       
       if (autorizacionResponse.estado === "AUTORIZADO") {
         break;
@@ -708,7 +720,7 @@ export async function POST(request: Request) {
       claveAcceso,
       numeroAutorizacion: autorizacionResponse.numeroAutorizacion,
       fechaAutorizacion: autorizacionResponse.fechaAutorizacion,
-      ambiente: issuer.ambiente,
+      ambiente: effectiveAmbiente,
       tipoEmision: "1",
       fechaEmision: fechaEmisionFormatted,
       formaPagoText,
