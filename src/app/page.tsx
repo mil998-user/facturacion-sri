@@ -2030,7 +2030,14 @@ export default function Home() {
 
     if (result.ok) {
       alert("Configuración de emisor y firma digital actualizada con éxito.");
-      fetchIssuer();
+      if (result.data?.activeEmissionPointId) {
+        setSelectedEmissionPointId(result.data.activeEmissionPointId);
+      }
+      await Promise.all([
+        fetchIssuer(),
+        fetchEmissionPoints(),
+        fetchEstablishments(false),
+      ]);
     } else {
       alert(result.error || "Error al guardar el emisor.");
     }

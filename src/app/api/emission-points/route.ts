@@ -59,6 +59,33 @@ export async function GET(request: Request) {
         }
       });
       points = [defaultPoint];
+    } else if (points.length === 1 && points[0]._count.invoices === 0) {
+      // Auto-curación: si el emisor ya cambió establecimiento/puntoEmision/startSecuencial en Configuración Emisor
+      // pero su único punto de emisión (sin facturas) quedó en 001-001 / 000000001, sincronizar automáticamente
+      const issuerEst = String(issuer.establecimiento || "001").padStart(3, "0");
+      const issuerPe = String(issuer.puntoEmision || "001").padStart(3, "0");
+      const issuerSeq = String(issuer.startSecuencial || "000000001").padStart(9, "0");
+
+      if (
+        points[0].establecimiento !== issuerEst ||
+        points[0].puntoEmision !== issuerPe ||
+        points[0].secuencialInicio !== issuerSeq
+      ) {
+        const syncedPoint = await db.emissionPoint.update({
+          where: { id: points[0].id },
+          data: {
+            establecimiento: issuerEst,
+            puntoEmision: issuerPe,
+            secuencialInicio: issuerSeq,
+          },
+          include: {
+            _count: {
+              select: { invoices: true }
+            }
+          }
+        });
+        points = [syncedPoint];
+      }
     }
 
     // Calcular el siguiente secuencial en tiempo real para cada caja / punto de emisión

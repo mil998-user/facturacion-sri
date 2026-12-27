@@ -465,6 +465,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Faltan campos obligatorios para guardar el perfil del emisor." }, { status: 400 });
     }
 
+    const cleanEst = String(establecimiento || "001").replace(/\D/g, "").padStart(3, "0").slice(-3);
+    const cleanPe = String(puntoEmision || "001").replace(/\D/g, "").padStart(3, "0").slice(-3);
+    const parsedSeqNum = parseInt(String(startSecuencial || "1").replace(/\D/g, ""), 10);
+    const cleanSeq = String(isNaN(parsedSeqNum) || parsedSeqNum < 1 ? 1 : parsedSeqNum).padStart(9, "0").slice(-9);
+
     const dataToSave: any = {
       ruc,
       nombres,
@@ -474,12 +479,12 @@ export async function POST(request: Request) {
       direccion,
       email,
       celular,
-      establecimiento: establecimiento || "001",
-      puntoEmision: puntoEmision || "001",
+      establecimiento: cleanEst,
+      puntoEmision: cleanPe,
       obligadoContabilidad: !!obligadoContabilidad,
       regimen: regimen || "REGIMEN GENERAL",
       ambiente: parseInt(ambiente || "1", 10),
-      startSecuencial: startSecuencial || "000000001",
+      startSecuencial: cleanSeq,
     };
 
     // Solo actualizar firma, contraseña y logo si se cargaron de nuevo
@@ -521,6 +526,125 @@ export async function POST(request: Request) {
       }
     }
 
+    // --- SINCRONIZACIÓN AUTOMÁTICA CON ESTABLECIMIENTO PRINCIPAL Y PUNTO DE EMISIÓN ---
+    let activeEmissionPointId: number | null = null;
+    try {
+      // 1. Sincronizar Establishment principal
+      let mainEst = await db.establishment.findFirst({
+        where: { issuerId: savedIssuer.id, esPrincipal: true },
+      });
+      if (!mainEst) {
+        mainEst = await db.establishment.findFirst({
+          where: { issuerId: savedIssuer.id, codigo: cleanEst },
+        });
+      }
+
+      if (mainEst) {
+        // Evitar conflicto de código único si ya existe otro establecimiento con cleanEst
+        const conflictEst =
+          mainEst.codigo !== cleanEst
+            ? await db.establishment.findFirst({ where: { issuerId: savedIssuer.id, codigo: cleanEst } })
+            : null;
+
+        mainEst = await db.establishment.update({
+          where: { id: mainEst.id },
+          data: {
+            ...(conflictEst ? {} : { codigo: cleanEst }),
+            puntoEmision: cleanPe,
+            nombreComercial: savedIssuer.nombreEmpresa,
+            razonSocial: savedIssuer.razonSocial,
+            direccion: savedIssuer.direccion,
+            direccionMatriz: savedIssuer.direccion,
+            email: savedIssuer.email,
+            telefono: savedIssuer.celular || null,
+            obligadoContabilidad: savedIssuer.obligadoContabilidad,
+            regimen: savedIssuer.regimen,
+            ambiente: savedIssuer.ambiente,
+            startSecuencial: cleanSeq,
+            ...(logo !== undefined ? { logo: logo || null } : {}),
+          },
+        });
+      } else {
+        mainEst = await db.establishment.create({
+          data: {
+            issuerId: savedIssuer.id,
+            codigo: cleanEst,
+            puntoEmision: cleanPe,
+            nombreComercial: savedIssuer.nombreEmpresa,
+            razonSocial: savedIssuer.razonSocial,
+            direccion: savedIssuer.direccion,
+            direccionMatriz: savedIssuer.direccion,
+            email: savedIssuer.email,
+            telefono: savedIssuer.celular || null,
+            obligadoContabilidad: savedIssuer.obligadoContabilidad,
+            regimen: savedIssuer.regimen,
+            ambiente: savedIssuer.ambiente,
+            startSecuencial: cleanSeq,
+            logo: savedIssuer.logo || null,
+            esPrincipal: true,
+            activo: true,
+          },
+        });
+      }
+
+      // 2. Sincronizar EmissionPoint con (cleanEst, cleanPe, cleanSeq)
+      const exactPoint = await db.emissionPoint.findFirst({
+        where: {
+          issuerId: savedIssuer.id,
+          establecimiento: cleanEst,
+          puntoEmision: cleanPe,
+        },
+      });
+
+      if (exactPoint) {
+        const updatedPt = await db.emissionPoint.update({
+          where: { id: exactPoint.id },
+          data: {
+            secuencialInicio: cleanSeq,
+            establishmentId: mainEst.id,
+            activo: true,
+          },
+        });
+        activeEmissionPointId = updatedPt.id;
+      } else {
+        // Si solo existe un punto inicial sin facturas emitidas, actualizarlo en lugar de dejar un 001-001 fantasma
+        const allPoints = await db.emissionPoint.findMany({
+          where: { issuerId: savedIssuer.id },
+          include: { _count: { select: { invoices: true } } },
+          orderBy: { id: "asc" },
+        });
+
+        if (allPoints.length === 1 && allPoints[0]._count.invoices === 0) {
+          const updatedPt = await db.emissionPoint.update({
+            where: { id: allPoints[0].id },
+            data: {
+              establecimiento: cleanEst,
+              puntoEmision: cleanPe,
+              secuencialInicio: cleanSeq,
+              establishmentId: mainEst.id,
+              activo: true,
+            },
+          });
+          activeEmissionPointId = updatedPt.id;
+        } else {
+          const createdPt = await db.emissionPoint.create({
+            data: {
+              issuerId: savedIssuer.id,
+              establishmentId: mainEst.id,
+              establecimiento: cleanEst,
+              puntoEmision: cleanPe,
+              nombre: `Punto de Emisión ${cleanEst}-${cleanPe}`,
+              secuencialInicio: cleanSeq,
+              activo: true,
+            },
+          });
+          activeEmissionPointId = createdPt.id;
+        }
+      }
+    } catch (syncErr) {
+      console.error("Advertencia sincronizando Establishment/EmissionPoint:", syncErr);
+    }
+
     const safeIssuer = {
       ...savedIssuer,
       codigoSri: savedIssuer.codigoSri ? "****" : null,
@@ -528,7 +652,7 @@ export async function POST(request: Request) {
       password: "****",
     };
 
-    return NextResponse.json({ success: true, issuer: safeIssuer });
+    return NextResponse.json({ success: true, issuer: safeIssuer, activeEmissionPointId });
   } catch (error: any) {
     console.error("POST /api/issuer error:", error);
     return NextResponse.json({ error: `Fallo al guardar la configuración: ${error.message || error}` }, { status: 500 });
