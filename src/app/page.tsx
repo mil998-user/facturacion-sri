@@ -11,6 +11,7 @@ import { GuidedTourOverlay } from "@/components/GuidedTourOverlay";
 import { TutorialsHub } from "@/components/TutorialsHub";
 import { PdfSignerWorkspace } from "@/components/PdfSignerWorkspace";
 import { AdminVersionBanner } from "@/components/AdminVersionBanner";
+import ImportSriInvoicesModal from "@/components/ImportSriInvoicesModal";
 import {
   FileText,
   Users,
@@ -223,6 +224,7 @@ export default function Home() {
   const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(false);
   const [isImpersonating, setIsImpersonating] = useState(false);
   const [sessionChecked, setSessionChecked] = useState(false);
+  const [showImportSriModal, setShowImportSriModal] = useState(false);
   
 
   const [systemConfig, setSystemConfig] = useState<{
@@ -5529,8 +5531,15 @@ export default function Home() {
                     </p>
                   </div>
 
-                  {/* BOTONERA DE EXPORTACIÓN CONTABLE */}
-                  <div className="flex items-center gap-2">
+                  {/* BOTONERA DE IMPORTACIÓN Y EXPORTACIÓN CONTABLE */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowImportSriModal(true)}
+                      className="inline-flex items-center text-xs font-bold bg-zinc-900 hover:bg-zinc-800 border border-zinc-900 text-white px-3.5 py-2 rounded-xl transition-all shadow-2xs active:scale-95 cursor-pointer"
+                    >
+                      <Upload className="h-4 w-4 mr-1.5 text-emerald-400" /> Importar desde SRI
+                    </button>
                     <button
                       type="button"
                       onClick={() => handleExportHistory("pdf")}
@@ -11593,6 +11602,25 @@ curl -X GET "${originUrl}/api/v1/emission-points" \\
             </button>
           </div>
         </div>
+      )}
+
+      {/* MODAL IMPORTADOR MASIVO DE FACTURAS HISTÓRICAS DESDE SRI */}
+      {issuer && (
+        <ImportSriInvoicesModal
+          isOpen={showImportSriModal}
+          onClose={() => setShowImportSriModal(false)}
+          issuer={{
+            id: issuer.id,
+            ruc: issuer.ruc,
+            razonSocial: issuer.razonSocial,
+          }}
+          getApiUrl={getApiUrl}
+          onImported={() => {
+            fetchInvoices();
+            fetchClients();
+            fetchProducts();
+          }}
+        />
       )}
 
     </div>

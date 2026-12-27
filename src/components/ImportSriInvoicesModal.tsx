@@ -1,0 +1,619 @@
+"use client";
+
+import React, { useState, useRef } from "react";
+import {
+  X,
+  UploadCloud,
+  FileText,
+  CheckCircle2,
+  AlertTriangle,
+  XCircle,
+  Loader2,
+  ClipboardList,
+  Sparkles,
+  ShieldCheck,
+  RefreshCw,
+} from "lucide-react";
+
+interface ImportResultItem {
+  claveAcceso: string;
+  secuencial: string;
+  status: "imported" | "exists" | "not_authorized" | "wrong_ruc" | "not_invoice" | "error";
+  clientName?: string;
+  total?: number;
+  fechaEmision?: string;
+  message?: string;
+}
+
+interface ImportSriInvoicesModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  issuer: {
+    id: number;
+    ruc: string;
+    razonSocial: string;
+  };
+  getApiUrl: (path: string) => string;
+  onImported: () => void;
+}
+
+/**
+ * Extrae claves de acceso válidas de 49 dígitos (Facturas SRI tipo 01) desde texto libre o colapsado.
+ */
+function extractKeysFromText(rawText: string, issuerRuc?: string): { matching: string[]; otherRuc: string[] } {
+  // Colapsar saltos de línea y espacios entre dígitos (para claves divididas en varias líneas en PDFs)
+  const collapsed = rawText.replace(/(\d)[\s\r\n]+(?=\d)/g, "$1");
+  const pattern = /(?:0[1-9]|[12]\d|3[01])(?:0[1-9]|1[0-2])20\d{2}01\d{13}[12]\d{25}/g;
+  const matches = collapsed.match(pattern) || [];
+
+  const matching: string[] = [];
+  const otherRuc: string[] = [];
+  const seen = new Set<string>();
+
+  for (const key of matches) {
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (!issuerRuc || key.slice(10, 23) === issuerRuc) {
+      matching.push(key);
+    } else {
+      otherRuc.push(key);
+    }
+  }
+
+  return { matching, otherRuc };
+}
+
+/**
+ * Extrae claves de acceso de un archivo PDF usando pdfjs-dist, soportando celdas multilínea en tablas.
+ */
+async function extractKeysFromPdf(file: File, issuerRuc: string): Promise<{ matching: string[]; otherRuc: string[]; pages: number }> {
+  const pdfjsLib = await import("pdfjs-dist");
+  pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
+
+  const arrayBuffer = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+
+  const matchingSet = new Set<string>();
+  const otherRucSet = new Set<string>();
+
+  for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+    const page = await pdf.getPage(pageNum);
+    const content = await page.getTextContent();
+    const items = content.items as Array<{ str?: string; transform?: number[] }>;
+
+    // Pasada 1: texto corrido de la página
+    const fullPageText = items.map((it) => it.str || "").join(" ");
+    const pass1 = extractKeysFromText(fullPageText, issuerRuc);
+    pass1.matching.forEach((k) => matchingSet.add(k));
+    pass1.otherRuc.forEach((k) => otherRucSet.add(k));
+
+    // Pasada 2: agrupar por columna X (tolerancia 22pt) y ordenar por Y descendente
+    // Esto reconstruye claves divididas en 3-4 líneas dentro de una columna de tabla
+    const columns: Array<{ x: number; items: Array<{ y: number; str: string }> }> = [];
+    for (const it of items) {
+      const str = (it.str || "").trim();
+      if (!str || !it.transform) continue;
+      const x = it.transform[4];
+      const y = it.transform[5];
+      let col = columns.find((c) => Math.abs(c.x - x) <= 22);
+      if (!col) {
+        col = { x, items: [] };
+        columns.push(col);
+      }
+      col.items.push({ y, str });
+    }
+
+    for (const col of columns) {
+      col.items.sort((a, b) => b.y - a.y);
+      const colDigitsText = col.items.map((i) => i.str).join("\n");
+      const pass2 = extractKeysFromText(colDigitsText, issuerRuc);
+      pass2.matching.forEach((k) => matchingSet.add(k));
+      pass2.otherRuc.forEach((k) => otherRucSet.add(k));
+    }
+  }
+
+  return {
+    matching: Array.from(matchingSet),
+    otherRuc: Array.from(otherRucSet),
+    pages: pdf.numPages,
+  };
+}
+
+export default function ImportSriInvoicesModal({
+  isOpen,
+  onClose,
+  issuer,
+  getApiUrl,
+  onImported,
+}: ImportSriInvoicesModalProps) {
+  const [mode, setMode] = useState<"file" | "paste">("file");
+  const [rawText, setRawText] = useState("");
+  const [fileName, setFileName] = useState<string | null>(null);
+  const [parsingFile, setParsingFile] = useState(false);
+  const [detectedKeys, setDetectedKeys] = useState<string[]>([]);
+  const [otherRucCount, setOtherRucCount] = useState(0);
+  const [parseError, setParseError] = useState<string | null>(null);
+
+  const [isImporting, setIsImporting] = useState(false);
+  const [progress, setProgress] = useState({ current: 0, total: 0 });
+  const [results, setResults] = useState<ImportResultItem[]>([]);
+  const [importDone, setImportDone] = useState(false);
+  const cancelRef = useRef(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  if (!isOpen) return null;
+
+  const resetState = () => {
+    cancelRef.current = false;
+    setRawText("");
+    setFileName(null);
+    setDetectedKeys([]);
+    setOtherRucCount(0);
+    setParseError(null);
+    setIsImporting(false);
+    setProgress({ current: 0, total: 0 });
+    setResults([]);
+    setImportDone(false);
+  };
+
+  const handleClose = () => {
+    if (isImporting) {
+      cancelRef.current = true;
+    }
+    onClose();
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setParseError(null);
+    setImportDone(false);
+    setResults([]);
+    setFileName(file.name);
+    setParsingFile(true);
+
+    try {
+      if (file.name.toLowerCase().endsWith(".pdf") || file.type === "application/pdf") {
+        const extracted = await extractKeysFromPdf(file, issuer.ruc);
+        setDetectedKeys(extracted.matching);
+        setOtherRucCount(extracted.otherRuc.length);
+        if (extracted.matching.length === 0 && extracted.otherRuc.length === 0) {
+          setParseError(
+            `Se analizaron ${extracted.pages} páginas del PDF pero no se encontraron claves de acceso de 49 dígitos.`
+          );
+        }
+      } else {
+        const text = await file.text();
+        const extracted = extractKeysFromText(text, issuer.ruc);
+        setDetectedKeys(extracted.matching);
+        setOtherRucCount(extracted.otherRuc.length);
+        if (extracted.matching.length === 0 && extracted.otherRuc.length === 0) {
+          setParseError("No se encontraron claves de acceso de 49 dígitos en el archivo.");
+        }
+      }
+    } catch (err: any) {
+      console.error("Error leyendo archivo:", err);
+      setParseError("No se pudo leer el archivo seleccionado: " + (err?.message || "formato no soportado"));
+    } finally {
+      setParsingFile(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
+  const handlePasteChange = (val: string) => {
+    setRawText(val);
+    setParseError(null);
+    setImportDone(false);
+    setResults([]);
+    const extracted = extractKeysFromText(val, issuer.ruc);
+    setDetectedKeys(extracted.matching);
+    setOtherRucCount(extracted.otherRuc.length);
+  };
+
+  const handleStartImport = async () => {
+    if (detectedKeys.length === 0 || isImporting) return;
+
+    cancelRef.current = false;
+    setIsImporting(true);
+    setImportDone(false);
+    setResults([]);
+    setProgress({ current: 0, total: detectedKeys.length });
+
+    const CHUNK_SIZE = 5;
+    const accumulated: ImportResultItem[] = [];
+
+    for (let i = 0; i < detectedKeys.length; i += CHUNK_SIZE) {
+      if (cancelRef.current) break;
+
+      const chunk = detectedKeys.slice(i, i + CHUNK_SIZE);
+      try {
+        const res = await fetch(getApiUrl("/api/invoices/import-sri"), {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-issuer-id": String(issuer.id),
+          },
+          body: JSON.stringify({ clavesAcceso: chunk }),
+        });
+
+        const data = await res.json();
+        if (res.ok && Array.isArray(data.results)) {
+          accumulated.push(...data.results);
+        } else {
+          chunk.forEach((k) => {
+            accumulated.push({
+              claveAcceso: k,
+              secuencial: `${k.slice(24, 27)}-${k.slice(27, 30)}-${k.slice(30, 39)}`,
+              status: "error",
+              message: data.error || "Error al consultar lote en el servidor.",
+            });
+          });
+        }
+      } catch (err: any) {
+        chunk.forEach((k) => {
+          accumulated.push({
+            claveAcceso: k,
+            secuencial: `${k.slice(24, 27)}-${k.slice(27, 30)}-${k.slice(30, 39)}`,
+            status: "error",
+            message: err?.message || "Error de conexión con el servidor.",
+          });
+        });
+      }
+
+      setResults([...accumulated]);
+      setProgress({ current: Math.min(i + chunk.length, detectedKeys.length), total: detectedKeys.length });
+    }
+
+    setIsImporting(false);
+    setImportDone(true);
+
+    if (accumulated.some((r) => r.status === "imported")) {
+      onImported();
+    }
+  };
+
+  const importedCount = results.filter((r) => r.status === "imported").length;
+  const existsCount = results.filter((r) => r.status === "exists").length;
+  const notAuthCount = results.filter((r) => r.status === "not_authorized").length;
+  const errorCount = results.filter((r) => r.status === "error" || r.status === "wrong_ruc" || r.status === "not_invoice").length;
+  const progressPct = progress.total > 0 ? Math.round((progress.current / progress.total) * 100) : 0;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/60 backdrop-blur-xs p-4">
+      <div className="bg-white border border-zinc-200 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+        {/* Header */}
+        <div className="flex items-start justify-between px-6 py-4 border-b border-zinc-200 bg-zinc-50/70">
+          <div>
+            <div className="flex items-center gap-2">
+              <div className="h-8 w-8 rounded-lg bg-zinc-900 text-white flex items-center justify-center">
+                <UploadCloud className="h-4 w-4 text-emerald-400" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-zinc-950 tracking-tight">
+                  Importar Facturas Históricas desde el SRI
+                </h2>
+                <p className="text-xs text-zinc-500">
+                  Empresa activa: <span className="font-semibold text-zinc-800">{issuer.razonSocial}</span> · RUC{" "}
+                  <span className="font-mono text-zinc-700">{issuer.ruc}</span>
+                </p>
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleClose}
+            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900 hover:bg-zinc-200/60 transition cursor-pointer"
+            title="Cerrar"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="p-6 overflow-y-auto space-y-5 flex-1">
+          {/* Garantías de seguridad */}
+          <div className="flex items-start gap-2.5 bg-emerald-50/70 border border-emerald-200/80 rounded-xl px-4 py-3 text-xs text-emerald-900">
+            <ShieldCheck className="h-4 w-4 text-emerald-700 shrink-0 mt-0.5" />
+            <div>
+              <span className="font-semibold">Importación 100% oficial y sin costo:</span> cada factura se descarga
+              directamente del SRI usando su clave de acceso, recupera sus montos reales, clientes, productos y XML
+              autorizado. <strong>No descuenta saldo ni créditos</strong> y respeta tu secuencial actual.
+            </div>
+          </div>
+
+          {/* Selector de método */}
+          {!isImporting && !importDone && (
+            <>
+              <div className="inline-flex p-1 bg-zinc-100 rounded-xl border border-zinc-200">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("file");
+                    resetState();
+                  }}
+                  className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                    mode === "file"
+                      ? "bg-white text-zinc-950 shadow-2xs"
+                      : "text-zinc-600 hover:text-zinc-900"
+                  }`}
+                >
+                  <FileText className="h-3.5 w-3.5" />
+                  Subir Reporte PDF / TXT / CSV
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("paste");
+                    resetState();
+                  }}
+                  className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                    mode === "paste"
+                      ? "bg-white text-zinc-950 shadow-2xs"
+                      : "text-zinc-600 hover:text-zinc-900"
+                  }`}
+                >
+                  <ClipboardList className="h-3.5 w-3.5" />
+                  Pegar Claves de Acceso
+                </button>
+              </div>
+
+              {mode === "file" ? (
+                <div>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".pdf,.txt,.csv"
+                    onChange={handleFileChange}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={parsingFile}
+                    className="w-full border-2 border-dashed border-zinc-300 hover:border-zinc-900 hover:bg-zinc-50/80 rounded-2xl p-7 text-center transition cursor-pointer flex flex-col items-center justify-center gap-2"
+                  >
+                    {parsingFile ? (
+                      <>
+                        <Loader2 className="h-7 w-7 text-zinc-700 animate-spin" />
+                        <p className="text-sm font-semibold text-zinc-900">Analizando documento y extrayendo claves...</p>
+                      </>
+                    ) : (
+                      <>
+                        <UploadCloud className="h-8 w-8 text-zinc-500" />
+                        <p className="text-sm font-semibold text-zinc-900">
+                          {fileName ? `Archivo cargado: ${fileName}` : "Haz clic para subir tu reporte PDF, TXT o CSV"}
+                        </p>
+                        <p className="text-xs text-zinc-500 max-w-md">
+                          Compatible con reportes de ventas de otros sistemas de facturación o archivos TXT exportados
+                          desde el portal del SRI.
+                        </p>
+                      </>
+                    )}
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <label className="block text-xs font-semibold text-zinc-700">
+                    Pega una o varias claves de acceso de 49 dígitos (o texto copiado de Excel / SRI):
+                  </label>
+                  <textarea
+                    rows={5}
+                    value={rawText}
+                    onChange={(e) => handlePasteChange(e.target.value)}
+                    placeholder={`Ejemplo:\n1610202601${issuer.ruc}20011000000000921234567811\n...`}
+                    className="w-full rounded-xl border border-zinc-300 px-3.5 py-2.5 text-xs font-mono text-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-900"
+                  />
+                </div>
+              )}
+
+              {parseError && (
+                <div className="flex items-start gap-2 rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-900">
+                  <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                  <span>{parseError}</span>
+                </div>
+              )}
+
+              {detectedKeys.length > 0 && (
+                <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Sparkles className="h-4 w-4 text-emerald-700" />
+                      <span className="text-sm font-bold text-zinc-950 tabular-nums">
+                        {detectedKeys.length} {detectedKeys.length === 1 ? "factura detectada" : "facturas detectadas"}
+                      </span>
+                    </div>
+                    <span className="text-[11px] font-mono text-zinc-500">RUC {issuer.ruc}</span>
+                  </div>
+                  <p className="text-xs text-zinc-600">
+                    Rango de comprobantes:{" "}
+                    <span className="font-mono font-semibold text-zinc-900">
+                      {detectedKeys[0].slice(24, 27)}-{detectedKeys[0].slice(27, 30)}-{detectedKeys[0].slice(30, 39)}
+                    </span>{" "}
+                    hasta{" "}
+                    <span className="font-mono font-semibold text-zinc-900">
+                      {detectedKeys[detectedKeys.length - 1].slice(24, 27)}-
+                      {detectedKeys[detectedKeys.length - 1].slice(27, 30)}-
+                      {detectedKeys[detectedKeys.length - 1].slice(30, 39)}
+                    </span>
+                  </p>
+                  {otherRucCount > 0 && (
+                    <p className="text-[11px] text-amber-700">
+                      Nota: se omitieron {otherRucCount} claves pertenecientes a otro RUC.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {detectedKeys.length === 0 && otherRucCount > 0 && (
+                <div className="flex items-start gap-2 rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs text-rose-900">
+                  <XCircle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
+                  <span>
+                    Se encontraron <strong>{otherRucCount}</strong> claves de acceso, pero ninguna corresponde al RUC de
+                    la empresa activa (<strong>{issuer.ruc}</strong>).
+                  </span>
+                </div>
+              )}
+            </>
+          )}
+
+          {/* Barra de progreso en vivo */}
+          {(isImporting || importDone) && (
+            <div className="space-y-4">
+              <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 space-y-3">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-zinc-900 flex items-center gap-2">
+                    {isImporting ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin text-emerald-700" />
+                        Consultando al SRI ({progress.current} de {progress.total})...
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 className="h-4 w-4 text-emerald-700" />
+                        Importación finalizada ({progress.current} de {progress.total} procesadas)
+                      </>
+                    )}
+                  </span>
+                  <span className="font-mono font-bold text-zinc-900 tabular-nums">{progressPct}%</span>
+                </div>
+
+                <div className="w-full h-2.5 bg-zinc-200 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-emerald-600 transition-all duration-300"
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+
+                {/* Contadores */}
+                <div className="grid grid-cols-4 gap-2 pt-1">
+                  <div className="rounded-lg bg-white border border-zinc-200 p-2.5 text-center">
+                    <div className="text-lg font-bold text-emerald-700 tabular-nums">{importedCount}</div>
+                    <div className="text-[11px] text-zinc-500">Importadas</div>
+                  </div>
+                  <div className="rounded-lg bg-white border border-zinc-200 p-2.5 text-center">
+                    <div className="text-lg font-bold text-zinc-700 tabular-nums">{existsCount}</div>
+                    <div className="text-[11px] text-zinc-500">Ya existían</div>
+                  </div>
+                  <div className="rounded-lg bg-white border border-zinc-200 p-2.5 text-center">
+                    <div className="text-lg font-bold text-amber-600 tabular-nums">{notAuthCount}</div>
+                    <div className="text-[11px] text-zinc-500">No autorizadas</div>
+                  </div>
+                  <div className="rounded-lg bg-white border border-zinc-200 p-2.5 text-center">
+                    <div className="text-lg font-bold text-rose-600 tabular-nums">{errorCount}</div>
+                    <div className="text-[11px] text-zinc-500">Con error</div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Detalle de resultados */}
+              {results.length > 0 && (
+                <div className="border border-zinc-200 rounded-xl overflow-hidden">
+                  <div className="bg-zinc-50 px-3.5 py-2 border-b border-zinc-200 text-[11px] font-semibold text-zinc-600 uppercase tracking-wider">
+                    Detalle del proceso ({results.length})
+                  </div>
+                  <div className="max-h-56 overflow-y-auto divide-y divide-zinc-100 text-xs">
+                    {results.map((r, idx) => (
+                      <div key={`${r.claveAcceso}-${idx}`} className="px-3.5 py-2 flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="font-mono font-semibold text-zinc-900">{r.secuencial}</div>
+                          <div className="text-[11px] text-zinc-500 truncate">
+                            {r.status === "imported"
+                              ? `${r.clientName || ""} · ${r.fechaEmision || ""}`
+                              : r.message}
+                          </div>
+                        </div>
+                        <div className="shrink-0 flex items-center gap-2">
+                          {typeof r.total === "number" && (
+                            <span className="font-mono font-semibold text-zinc-800 tabular-nums">
+                              ${r.total.toFixed(2)}
+                            </span>
+                          )}
+                          {r.status === "imported" && (
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold">
+                              Importada
+                            </span>
+                          )}
+                          {r.status === "exists" && (
+                            <span className="px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-600 border border-zinc-200 text-[10px] font-semibold">
+                              Existente
+                            </span>
+                          )}
+                          {r.status === "not_authorized" && (
+                            <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-semibold">
+                              No autorizada
+                            </span>
+                          )}
+                          {(r.status === "error" || r.status === "wrong_ruc" || r.status === "not_invoice") && (
+                            <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-semibold">
+                              Error
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="px-6 py-4 border-t border-zinc-200 bg-zinc-50/70 flex items-center justify-between gap-3">
+          {importDone ? (
+            <>
+              <button
+                type="button"
+                onClick={resetState}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-zinc-300 bg-white hover:bg-zinc-50 text-xs font-semibold text-zinc-700 cursor-pointer"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Importar otro archivo
+              </button>
+              <button
+                type="button"
+                onClick={handleClose}
+                className="px-4 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-semibold cursor-pointer"
+              >
+                Listo, ver historial
+              </button>
+            </>
+          ) : isImporting ? (
+            <>
+              <span className="text-xs text-zinc-500">Por favor no cierres esta pestaña mientras sincroniza...</span>
+              <button
+                type="button"
+                onClick={() => {
+                  cancelRef.current = true;
+                }}
+                className="px-3.5 py-2 rounded-xl border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold cursor-pointer"
+              >
+                Detener importación
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={handleClose}
+                className="px-4 py-2 rounded-xl border border-zinc-300 bg-white hover:bg-zinc-50 text-xs font-semibold text-zinc-700 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={detectedKeys.length === 0 || parsingFile}
+                onClick={handleStartImport}
+                className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 disabled:bg-zinc-300 disabled:cursor-not-allowed text-white text-xs font-semibold transition cursor-pointer"
+              >
+                <UploadCloud className="h-4 w-4 text-emerald-400" />
+                Iniciar Importación ({detectedKeys.length})
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
