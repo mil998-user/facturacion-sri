@@ -15,10 +15,26 @@ import {
   RefreshCw,
 } from "lucide-react";
 
+interface ExtractedRecord {
+  claveAcceso: string;
+  fecha?: string;
+  persona?: string;
+  identificacion?: string;
+  neto?: number;
+  impuesto?: number;
+  total?: number;
+  estadoFiscal?: string;
+}
+
+interface XmlFileItem {
+  fileName: string;
+  content: string;
+}
+
 interface ImportResultItem {
   claveAcceso: string;
   secuencial: string;
-  status: "imported" | "exists" | "not_authorized" | "wrong_ruc" | "not_invoice" | "error";
+  status: "imported" | "imported_pdf" | "exists" | "not_authorized" | "wrong_ruc" | "not_invoice" | "error";
   clientName?: string;
   total?: number;
   fechaEmision?: string;
@@ -37,11 +53,7 @@ interface ImportSriInvoicesModalProps {
   onImported: () => void;
 }
 
-/**
- * Extrae claves de acceso válidas de 49 dígitos (Facturas SRI tipo 01) desde texto libre o colapsado.
- */
 function extractKeysFromText(rawText: string, issuerRuc?: string): { matching: string[]; otherRuc: string[] } {
-  // Colapsar saltos de línea y espacios entre dígitos (para claves divididas en varias líneas en PDFs)
   const collapsed = rawText.replace(/(\d)[\s\r\n]+(?=\d)/g, "$1");
   const pattern = /(?:0[1-9]|[12]\d|3[01])(?:0[1-9]|1[0-2])20\d{2}01\d{13}[12]\d{25}/g;
   const matches = collapsed.match(pattern) || [];
@@ -64,56 +76,118 @@ function extractKeysFromText(rawText: string, issuerRuc?: string): { matching: s
 }
 
 /**
- * Extrae claves de acceso de un archivo PDF usando pdfjs-dist, soportando celdas multilínea en tablas.
+ * Extrae tanto las claves de acceso como los metadatos tabulares (cliente, fecha, montos, estado)
+ * de reportes PDF para habilitar respaldo histórico cuando el Web Service del SRI ya archivó el comprobante (>60 días).
  */
-async function extractKeysFromPdf(file: File, issuerRuc: string): Promise<{ matching: string[]; otherRuc: string[]; pages: number }> {
+async function extractRecordsFromPdf(
+  file: File,
+  issuerRuc: string
+): Promise<{ records: ExtractedRecord[]; otherRuc: string[]; pages: number }> {
   const pdfjsLib = await import("pdfjs-dist");
   pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
 
   const arrayBuffer = await file.arrayBuffer();
   const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
 
-  const matchingSet = new Set<string>();
+  const recordMap = new Map<string, ExtractedRecord>();
   const otherRucSet = new Set<string>();
 
   for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
     const page = await pdf.getPage(pageNum);
     const content = await page.getTextContent();
-    const items = content.items as Array<{ str?: string; transform?: number[] }>;
+    const rawItems = content.items as Array<{ str?: string; transform?: number[] }>;
+    const items = rawItems
+      .filter((it) => it.str && it.str.trim() && it.transform)
+      .map((it) => ({
+        str: (it.str || "").trim(),
+        x: it.transform![4],
+        y: it.transform![5],
+      }));
 
-    // Pasada 1: texto corrido de la página
-    const fullPageText = items.map((it) => it.str || "").join(" ");
-    const pass1 = extractKeysFromText(fullPageText, issuerRuc);
-    pass1.matching.forEach((k) => matchingSet.add(k));
-    pass1.otherRuc.forEach((k) => otherRucSet.add(k));
+    // 1. Extracción tabular estructurada (reportes de compra/venta con columnas)
+    const anchors = items
+      .filter((it) => it.x < 55 && /^\d{3}-\d{3}-/.test(it.str))
+      .sort((a, b) => b.y - a.y);
 
-    // Pasada 2: agrupar por columna X (tolerancia 22pt) y ordenar por Y descendente
-    // Esto reconstruye claves divididas en 3-4 líneas dentro de una columna de tabla
-    const columns: Array<{ x: number; items: Array<{ y: number; str: string }> }> = [];
-    for (const it of items) {
-      const str = (it.str || "").trim();
-      if (!str || !it.transform) continue;
-      const x = it.transform[4];
-      const y = it.transform[5];
-      let col = columns.find((c) => Math.abs(c.x - x) <= 22);
-      if (!col) {
-        col = { x, items: [] };
-        columns.push(col);
+    const totalesAnchor = items.find((it) => it.x < 70 && /^totales$/i.test(it.str));
+
+    for (let i = 0; i < anchors.length; i++) {
+      const yTop = anchors[i].y + 4;
+      let yBottom = i + 1 < anchors.length ? anchors[i + 1].y + 4 : 0;
+      if (totalesAnchor && totalesAnchor.y < anchors[i].y && totalesAnchor.y + 4 > yBottom) {
+        yBottom = totalesAnchor.y + 4;
       }
-      col.items.push({ y, str });
+      // Limitar altura máxima de una fila (~36pt) para no absorber pies de página
+      yBottom = Math.max(yBottom, anchors[i].y - 36);
+
+      const rowItems = items.filter((it) => it.y <= yTop && it.y > yBottom);
+      const getCol = (xMin: number, xMax: number, joiner = "") =>
+        rowItems
+          .filter((it) => it.x >= xMin && it.x < xMax)
+          .sort((a, b) => b.y - a.y || a.x - b.x)
+          .map((it) => it.str)
+          .join(joiner)
+          .trim();
+
+      const claveDigits = getCol(500, 800, "").replace(/\D/g, "");
+      const claveMatch = claveDigits.match(/(?:0[1-9]|[12]\d|3[01])(?:0[1-9]|1[0-2])20\d{2}01\d{13}[12]\d{25}/);
+      if (!claveMatch) continue;
+
+      const claveAcceso = claveMatch[0];
+      if (claveAcceso.slice(10, 23) !== issuerRuc) {
+        otherRucSet.add(claveAcceso);
+        continue;
+      }
+
+      const fechaRaw = getCol(58, 98, " ");
+      const persona = getCol(98, 158, " ");
+      const identificacion = getCol(158, 196, "").replace(/\s+/g, "");
+      const neto = parseFloat(getCol(196, 224, "").replace(",", ".")) || 0;
+      const impuesto = parseFloat(getCol(224, 250, "").replace(",", ".")) || 0;
+      const total = parseFloat(getCol(250, 280, "").replace(",", ".")) || 0;
+      const estadoFiscal = getCol(335, 378, "").replace(/\s+/g, "").toUpperCase();
+
+      recordMap.set(claveAcceso, {
+        claveAcceso,
+        fecha: fechaRaw.match(/\d{2}\/\d{2}\/\d{4}/)?.[0] || undefined,
+        persona: persona || undefined,
+        identificacion: identificacion || undefined,
+        neto,
+        impuesto,
+        total,
+        estadoFiscal: estadoFiscal || undefined,
+      });
     }
 
+    // 2. Pasada complementaria por texto corrido y columnas X (para cualquier otro formato de PDF)
+    const fullPageText = rawItems.map((it) => it.str || "").join(" ");
+    const pass1 = extractKeysFromText(fullPageText, issuerRuc);
+    pass1.matching.forEach((k) => {
+      if (!recordMap.has(k)) recordMap.set(k, { claveAcceso: k });
+    });
+    pass1.otherRuc.forEach((k) => otherRucSet.add(k));
+
+    const columns: Array<{ x: number; items: Array<{ y: number; str: string }> }> = [];
+    for (const it of items) {
+      let col = columns.find((c) => Math.abs(c.x - it.x) <= 22);
+      if (!col) {
+        col = { x: it.x, items: [] };
+        columns.push(col);
+      }
+      col.items.push({ y: it.y, str: it.str });
+    }
     for (const col of columns) {
       col.items.sort((a, b) => b.y - a.y);
-      const colDigitsText = col.items.map((i) => i.str).join("\n");
-      const pass2 = extractKeysFromText(colDigitsText, issuerRuc);
-      pass2.matching.forEach((k) => matchingSet.add(k));
+      const pass2 = extractKeysFromText(col.items.map((i) => i.str).join("\n"), issuerRuc);
+      pass2.matching.forEach((k) => {
+        if (!recordMap.has(k)) recordMap.set(k, { claveAcceso: k });
+      });
       pass2.otherRuc.forEach((k) => otherRucSet.add(k));
     }
   }
 
   return {
-    matching: Array.from(matchingSet),
+    records: Array.from(recordMap.values()),
     otherRuc: Array.from(otherRucSet),
     pages: pdf.numPages,
   };
@@ -130,7 +204,8 @@ export default function ImportSriInvoicesModal({
   const [rawText, setRawText] = useState("");
   const [fileName, setFileName] = useState<string | null>(null);
   const [parsingFile, setParsingFile] = useState(false);
-  const [detectedKeys, setDetectedKeys] = useState<string[]>([]);
+  const [detectedRecords, setDetectedRecords] = useState<ExtractedRecord[]>([]);
+  const [xmlFiles, setXmlFiles] = useState<XmlFileItem[]>([]);
   const [otherRucCount, setOtherRucCount] = useState(0);
   const [parseError, setParseError] = useState<string | null>(null);
 
@@ -147,7 +222,8 @@ export default function ImportSriInvoicesModal({
     cancelRef.current = false;
     setRawText("");
     setFileName(null);
-    setDetectedKeys([]);
+    setDetectedRecords([]);
+    setXmlFiles([]);
     setOtherRucCount(0);
     setParseError(null);
     setIsImporting(false);
@@ -157,39 +233,51 @@ export default function ImportSriInvoicesModal({
   };
 
   const handleClose = () => {
-    if (isImporting) {
-      cancelRef.current = true;
-    }
+    if (isImporting) cancelRef.current = true;
     onClose();
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
 
     setParseError(null);
     setImportDone(false);
     setResults([]);
-    setFileName(file.name);
+    setDetectedRecords([]);
+    setXmlFiles([]);
+    setOtherRucCount(0);
     setParsingFile(true);
 
     try {
-      if (file.name.toLowerCase().endsWith(".pdf") || file.type === "application/pdf") {
-        const extracted = await extractKeysFromPdf(file, issuer.ruc);
-        setDetectedKeys(extracted.matching);
-        setOtherRucCount(extracted.otherRuc.length);
-        if (extracted.matching.length === 0 && extracted.otherRuc.length === 0) {
-          setParseError(
-            `Se analizaron ${extracted.pages} páginas del PDF pero no se encontraron claves de acceso de 49 dígitos.`
-          );
+      const xmlList = files.filter((f) => f.name.toLowerCase().endsWith(".xml"));
+      if (xmlList.length > 0) {
+        const loaded: XmlFileItem[] = [];
+        for (const f of xmlList) {
+          loaded.push({ fileName: f.name, content: await f.text() });
         }
+        setFileName(xmlList.length === 1 ? xmlList[0].name : `${xmlList.length} archivos XML seleccionados`);
+        setXmlFiles(loaded);
       } else {
-        const text = await file.text();
-        const extracted = extractKeysFromText(text, issuer.ruc);
-        setDetectedKeys(extracted.matching);
-        setOtherRucCount(extracted.otherRuc.length);
-        if (extracted.matching.length === 0 && extracted.otherRuc.length === 0) {
-          setParseError("No se encontraron claves de acceso de 49 dígitos en el archivo.");
+        const file = files[0];
+        setFileName(file.name);
+        if (file.name.toLowerCase().endsWith(".pdf") || file.type === "application/pdf") {
+          const extracted = await extractRecordsFromPdf(file, issuer.ruc);
+          setDetectedRecords(extracted.records);
+          setOtherRucCount(extracted.otherRuc.length);
+          if (extracted.records.length === 0 && extracted.otherRuc.length === 0) {
+            setParseError(
+              `Se analizaron ${extracted.pages} páginas del PDF pero no se encontraron claves de acceso de 49 dígitos.`
+            );
+          }
+        } else {
+          const text = await file.text();
+          const extracted = extractKeysFromText(text, issuer.ruc);
+          setDetectedRecords(extracted.matching.map((k) => ({ claveAcceso: k })));
+          setOtherRucCount(extracted.otherRuc.length);
+          if (extracted.matching.length === 0 && extracted.otherRuc.length === 0) {
+            setParseError("No se encontraron claves de acceso de 49 dígitos en el archivo.");
+          }
         }
       }
     } catch (err: any) {
@@ -206,98 +294,140 @@ export default function ImportSriInvoicesModal({
     setParseError(null);
     setImportDone(false);
     setResults([]);
+    setXmlFiles([]);
     const extracted = extractKeysFromText(val, issuer.ruc);
-    setDetectedKeys(extracted.matching);
+    setDetectedRecords(extracted.matching.map((k) => ({ claveAcceso: k })));
     setOtherRucCount(extracted.otherRuc.length);
   };
 
+  const totalToImport = xmlFiles.length > 0 ? xmlFiles.length : detectedRecords.length;
+
   const handleStartImport = async () => {
-    if (detectedKeys.length === 0 || isImporting) return;
+    if (totalToImport === 0 || isImporting) return;
 
     cancelRef.current = false;
     setIsImporting(true);
     setImportDone(false);
     setResults([]);
-    setProgress({ current: 0, total: detectedKeys.length });
+    setProgress({ current: 0, total: totalToImport });
 
     const CHUNK_SIZE = 5;
     const accumulated: ImportResultItem[] = [];
 
-    for (let i = 0; i < detectedKeys.length; i += CHUNK_SIZE) {
-      if (cancelRef.current) break;
-
-      const chunk = detectedKeys.slice(i, i + CHUNK_SIZE);
-      try {
-        const res = await fetch(getApiUrl("/api/invoices/import-sri"), {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-issuer-id": String(issuer.id),
-          },
-          body: JSON.stringify({ clavesAcceso: chunk }),
-        });
-
-        const data = await res.json();
-        if (res.ok && Array.isArray(data.results)) {
-          accumulated.push(...data.results);
-        } else {
-          chunk.forEach((k) => {
+    if (xmlFiles.length > 0) {
+      for (let i = 0; i < xmlFiles.length; i += CHUNK_SIZE) {
+        if (cancelRef.current) break;
+        const chunk = xmlFiles.slice(i, i + CHUNK_SIZE);
+        try {
+          const res = await fetch(getApiUrl("/api/invoices/import-sri"), {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-issuer-id": String(issuer.id),
+            },
+            body: JSON.stringify({ xmlFiles: chunk }),
+          });
+          const data = await res.json();
+          if (res.ok && Array.isArray(data.results)) {
+            accumulated.push(...data.results);
+          } else {
+            chunk.forEach((f) =>
+              accumulated.push({
+                claveAcceso: "",
+                secuencial: f.fileName,
+                status: "error",
+                message: data.error || "Error al importar lote XML.",
+              })
+            );
+          }
+        } catch (err: any) {
+          chunk.forEach((f) =>
             accumulated.push({
-              claveAcceso: k,
-              secuencial: `${k.slice(24, 27)}-${k.slice(27, 30)}-${k.slice(30, 39)}`,
+              claveAcceso: "",
+              secuencial: f.fileName,
               status: "error",
-              message: data.error || "Error al consultar lote en el servidor.",
-            });
-          });
+              message: err?.message || "Error de conexión.",
+            })
+          );
         }
-      } catch (err: any) {
-        chunk.forEach((k) => {
-          accumulated.push({
-            claveAcceso: k,
-            secuencial: `${k.slice(24, 27)}-${k.slice(27, 30)}-${k.slice(30, 39)}`,
-            status: "error",
-            message: err?.message || "Error de conexión con el servidor.",
-          });
-        });
+        setResults([...accumulated]);
+        setProgress({ current: Math.min(i + chunk.length, xmlFiles.length), total: xmlFiles.length });
       }
-
-      setResults([...accumulated]);
-      setProgress({ current: Math.min(i + chunk.length, detectedKeys.length), total: detectedKeys.length });
+    } else {
+      for (let i = 0; i < detectedRecords.length; i += CHUNK_SIZE) {
+        if (cancelRef.current) break;
+        const chunk = detectedRecords.slice(i, i + CHUNK_SIZE);
+        try {
+          const res = await fetch(getApiUrl("/api/invoices/import-sri"), {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-issuer-id": String(issuer.id),
+            },
+            body: JSON.stringify({ records: chunk, allowPdfFallback: true }),
+          });
+          const data = await res.json();
+          if (res.ok && Array.isArray(data.results)) {
+            accumulated.push(...data.results);
+          } else {
+            chunk.forEach((rec) =>
+              accumulated.push({
+                claveAcceso: rec.claveAcceso,
+                secuencial: `${rec.claveAcceso.slice(24, 27)}-${rec.claveAcceso.slice(27, 30)}-${rec.claveAcceso.slice(30, 39)}`,
+                status: "error",
+                message: data.error || "Error al consultar lote en el servidor.",
+              })
+            );
+          }
+        } catch (err: any) {
+          chunk.forEach((rec) =>
+            accumulated.push({
+              claveAcceso: rec.claveAcceso,
+              secuencial: `${rec.claveAcceso.slice(24, 27)}-${rec.claveAcceso.slice(27, 30)}-${rec.claveAcceso.slice(30, 39)}`,
+              status: "error",
+              message: err?.message || "Error de conexión con el servidor.",
+            })
+          );
+        }
+        setResults([...accumulated]);
+        setProgress({ current: Math.min(i + chunk.length, detectedRecords.length), total: detectedRecords.length });
+      }
     }
 
     setIsImporting(false);
     setImportDone(true);
 
-    if (accumulated.some((r) => r.status === "imported")) {
+    if (accumulated.some((r) => r.status === "imported" || r.status === "imported_pdf")) {
       onImported();
     }
   };
 
-  const importedCount = results.filter((r) => r.status === "imported").length;
+  const importedCount = results.filter((r) => r.status === "imported" || r.status === "imported_pdf").length;
   const existsCount = results.filter((r) => r.status === "exists").length;
   const notAuthCount = results.filter((r) => r.status === "not_authorized").length;
-  const errorCount = results.filter((r) => r.status === "error" || r.status === "wrong_ruc" || r.status === "not_invoice").length;
+  const errorCount = results.filter(
+    (r) => r.status === "error" || r.status === "wrong_ruc" || r.status === "not_invoice"
+  ).length;
   const progressPct = progress.total > 0 ? Math.round((progress.current / progress.total) * 100) : 0;
+  const structuredPdfCount = detectedRecords.filter((r) => Boolean(r.persona || r.identificacion)).length;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/60 backdrop-blur-xs p-4">
       <div className="bg-white border border-zinc-200 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
         {/* Header */}
         <div className="flex items-start justify-between px-6 py-4 border-b border-zinc-200 bg-zinc-50/70">
-          <div>
-            <div className="flex items-center gap-2">
-              <div className="h-8 w-8 rounded-lg bg-zinc-900 text-white flex items-center justify-center">
-                <UploadCloud className="h-4 w-4 text-emerald-400" />
-              </div>
-              <div>
-                <h2 className="text-base font-bold text-zinc-950 tracking-tight">
-                  Importar Facturas Históricas desde el SRI
-                </h2>
-                <p className="text-xs text-zinc-500">
-                  Empresa activa: <span className="font-semibold text-zinc-800">{issuer.razonSocial}</span> · RUC{" "}
-                  <span className="font-mono text-zinc-700">{issuer.ruc}</span>
-                </p>
-              </div>
+          <div className="flex items-center gap-2.5">
+            <div className="h-8 w-8 rounded-lg bg-zinc-900 text-white flex items-center justify-center">
+              <UploadCloud className="h-4 w-4 text-emerald-400" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-zinc-950 tracking-tight">
+                Importar Facturas Históricas desde el SRI
+              </h2>
+              <p className="text-xs text-zinc-500">
+                Empresa activa: <span className="font-semibold text-zinc-800">{issuer.razonSocial}</span> · RUC{" "}
+                <span className="font-mono text-zinc-700">{issuer.ruc}</span>
+              </p>
             </div>
           </div>
           <button
@@ -312,17 +442,16 @@ export default function ImportSriInvoicesModal({
 
         {/* Body */}
         <div className="p-6 overflow-y-auto space-y-5 flex-1">
-          {/* Garantías de seguridad */}
           <div className="flex items-start gap-2.5 bg-emerald-50/70 border border-emerald-200/80 rounded-xl px-4 py-3 text-xs text-emerald-900">
             <ShieldCheck className="h-4 w-4 text-emerald-700 shrink-0 mt-0.5" />
             <div>
-              <span className="font-semibold">Importación 100% oficial y sin costo:</span> cada factura se descarga
-              directamente del SRI usando su clave de acceso, recupera sus montos reales, clientes, productos y XML
-              autorizado. <strong>No descuenta saldo ni créditos</strong> y respeta tu secuencial actual.
+              <span className="font-semibold">Importación híbrida SRI + Respaldo PDF (sin costo):</span> primero
+              consulta el XML oficial en el SRI; si el comprobante tiene más de 60 días y el SRI ya lo archivó,
+              importa automáticamente sus datos históricos desde tu reporte PDF. <strong>No descuenta saldo ni créditos</strong>{" "}
+              y respeta tu secuencial actual.
             </div>
           </div>
 
-          {/* Selector de método */}
           {!isImporting && !importDone && (
             <>
               <div className="inline-flex p-1 bg-zinc-100 rounded-xl border border-zinc-200">
@@ -333,13 +462,11 @@ export default function ImportSriInvoicesModal({
                     resetState();
                   }}
                   className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                    mode === "file"
-                      ? "bg-white text-zinc-950 shadow-2xs"
-                      : "text-zinc-600 hover:text-zinc-900"
+                    mode === "file" ? "bg-white text-zinc-950 shadow-2xs" : "text-zinc-600 hover:text-zinc-900"
                   }`}
                 >
                   <FileText className="h-3.5 w-3.5" />
-                  Subir Reporte PDF / TXT / CSV
+                  Subir Reporte PDF / XML / TXT
                 </button>
                 <button
                   type="button"
@@ -348,9 +475,7 @@ export default function ImportSriInvoicesModal({
                     resetState();
                   }}
                   className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                    mode === "paste"
-                      ? "bg-white text-zinc-950 shadow-2xs"
-                      : "text-zinc-600 hover:text-zinc-900"
+                    mode === "paste" ? "bg-white text-zinc-950 shadow-2xs" : "text-zinc-600 hover:text-zinc-900"
                   }`}
                 >
                   <ClipboardList className="h-3.5 w-3.5" />
@@ -363,7 +488,8 @@ export default function ImportSriInvoicesModal({
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept=".pdf,.txt,.csv"
+                    accept=".pdf,.txt,.csv,.xml"
+                    multiple
                     onChange={handleFileChange}
                     className="hidden"
                   />
@@ -376,17 +502,17 @@ export default function ImportSriInvoicesModal({
                     {parsingFile ? (
                       <>
                         <Loader2 className="h-7 w-7 text-zinc-700 animate-spin" />
-                        <p className="text-sm font-semibold text-zinc-900">Analizando documento y extrayendo claves...</p>
+                        <p className="text-sm font-semibold text-zinc-900">Analizando documento y extrayendo registros...</p>
                       </>
                     ) : (
                       <>
                         <UploadCloud className="h-8 w-8 text-zinc-500" />
                         <p className="text-sm font-semibold text-zinc-900">
-                          {fileName ? `Archivo cargado: ${fileName}` : "Haz clic para subir tu reporte PDF, TXT o CSV"}
+                          {fileName ? `Cargado: ${fileName}` : "Haz clic para subir tu reporte PDF, archivos XML del SRI o TXT"}
                         </p>
                         <p className="text-xs text-zinc-500 max-w-md">
-                          Compatible con reportes de ventas de otros sistemas de facturación o archivos TXT exportados
-                          desde el portal del SRI.
+                          Admite reportes PDF de tu sistema anterior, múltiples archivos <strong>.xml</strong> descargados
+                          del portal SRI o listados TXT/CSV.
                         </p>
                       </>
                     )}
@@ -395,7 +521,7 @@ export default function ImportSriInvoicesModal({
               ) : (
                 <div className="space-y-2">
                   <label className="block text-xs font-semibold text-zinc-700">
-                    Pega una o varias claves de acceso de 49 dígitos (o texto copiado de Excel / SRI):
+                    Pega una o varias claves de acceso de 49 dígitos (facturas recientes activas en el Web Service del SRI):
                   </label>
                   <textarea
                     rows={5}
@@ -414,29 +540,51 @@ export default function ImportSriInvoicesModal({
                 </div>
               )}
 
-              {detectedKeys.length > 0 && (
+              {xmlFiles.length > 0 && (
+                <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 space-y-1">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="h-4 w-4 text-emerald-700" />
+                    <span className="text-sm font-bold text-zinc-950 tabular-nums">
+                      {xmlFiles.length} {xmlFiles.length === 1 ? "archivo XML listo" : "archivos XML listos"} para importar
+                    </span>
+                  </div>
+                  <p className="text-xs text-zinc-600">
+                    Se importarán clientes, productos, ítems, impuestos y el XML oficial completo.
+                  </p>
+                </div>
+              )}
+
+              {detectedRecords.length > 0 && (
                 <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 space-y-2">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <Sparkles className="h-4 w-4 text-emerald-700" />
                       <span className="text-sm font-bold text-zinc-950 tabular-nums">
-                        {detectedKeys.length} {detectedKeys.length === 1 ? "factura detectada" : "facturas detectadas"}
+                        {detectedRecords.length}{" "}
+                        {detectedRecords.length === 1 ? "factura detectada" : "facturas detectadas"}
                       </span>
                     </div>
                     <span className="text-[11px] font-mono text-zinc-500">RUC {issuer.ruc}</span>
                   </div>
                   <p className="text-xs text-zinc-600">
-                    Rango de comprobantes:{" "}
+                    Rango:{" "}
                     <span className="font-mono font-semibold text-zinc-900">
-                      {detectedKeys[0].slice(24, 27)}-{detectedKeys[0].slice(27, 30)}-{detectedKeys[0].slice(30, 39)}
+                      {detectedRecords[0].claveAcceso.slice(24, 27)}-{detectedRecords[0].claveAcceso.slice(27, 30)}-
+                      {detectedRecords[0].claveAcceso.slice(30, 39)}
                     </span>{" "}
                     hasta{" "}
                     <span className="font-mono font-semibold text-zinc-900">
-                      {detectedKeys[detectedKeys.length - 1].slice(24, 27)}-
-                      {detectedKeys[detectedKeys.length - 1].slice(27, 30)}-
-                      {detectedKeys[detectedKeys.length - 1].slice(30, 39)}
+                      {detectedRecords[detectedRecords.length - 1].claveAcceso.slice(24, 27)}-
+                      {detectedRecords[detectedRecords.length - 1].claveAcceso.slice(27, 30)}-
+                      {detectedRecords[detectedRecords.length - 1].claveAcceso.slice(30, 39)}
                     </span>
                   </p>
+                  {structuredPdfCount > 0 && (
+                    <p className="text-[11px] text-emerald-800">
+                      Respaldo PDF activo para {structuredPdfCount} registros (se importarán incluso si el SRI ya los
+                      archivó por antigüedad).
+                    </p>
+                  )}
                   {otherRucCount > 0 && (
                     <p className="text-[11px] text-amber-700">
                       Nota: se omitieron {otherRucCount} claves pertenecientes a otro RUC.
@@ -445,7 +593,7 @@ export default function ImportSriInvoicesModal({
                 </div>
               )}
 
-              {detectedKeys.length === 0 && otherRucCount > 0 && (
+              {detectedRecords.length === 0 && xmlFiles.length === 0 && otherRucCount > 0 && (
                 <div className="flex items-start gap-2 rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs text-rose-900">
                   <XCircle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
                   <span>
@@ -457,7 +605,6 @@ export default function ImportSriInvoicesModal({
             </>
           )}
 
-          {/* Barra de progreso en vivo */}
           {(isImporting || importDone) && (
             <div className="space-y-4">
               <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 space-y-3">
@@ -466,7 +613,7 @@ export default function ImportSriInvoicesModal({
                     {isImporting ? (
                       <>
                         <Loader2 className="h-4 w-4 animate-spin text-emerald-700" />
-                        Consultando al SRI ({progress.current} de {progress.total})...
+                        Sincronizando comprobantes ({progress.current} de {progress.total})...
                       </>
                     ) : (
                       <>
@@ -485,7 +632,6 @@ export default function ImportSriInvoicesModal({
                   />
                 </div>
 
-                {/* Contadores */}
                 <div className="grid grid-cols-4 gap-2 pt-1">
                   <div className="rounded-lg bg-white border border-zinc-200 p-2.5 text-center">
                     <div className="text-lg font-bold text-emerald-700 tabular-nums">{importedCount}</div>
@@ -497,7 +643,7 @@ export default function ImportSriInvoicesModal({
                   </div>
                   <div className="rounded-lg bg-white border border-zinc-200 p-2.5 text-center">
                     <div className="text-lg font-bold text-amber-600 tabular-nums">{notAuthCount}</div>
-                    <div className="text-[11px] text-zinc-500">No autorizadas</div>
+                    <div className="text-[11px] text-zinc-500">Omitidas</div>
                   </div>
                   <div className="rounded-lg bg-white border border-zinc-200 p-2.5 text-center">
                     <div className="text-lg font-bold text-rose-600 tabular-nums">{errorCount}</div>
@@ -506,7 +652,6 @@ export default function ImportSriInvoicesModal({
                 </div>
               </div>
 
-              {/* Detalle de resultados */}
               {results.length > 0 && (
                 <div className="border border-zinc-200 rounded-xl overflow-hidden">
                   <div className="bg-zinc-50 px-3.5 py-2 border-b border-zinc-200 text-[11px] font-semibold text-zinc-600 uppercase tracking-wider">
@@ -518,7 +663,7 @@ export default function ImportSriInvoicesModal({
                         <div className="min-w-0">
                           <div className="font-mono font-semibold text-zinc-900">{r.secuencial}</div>
                           <div className="text-[11px] text-zinc-500 truncate">
-                            {r.status === "imported"
+                            {r.status === "imported" || r.status === "imported_pdf"
                               ? `${r.clientName || ""} · ${r.fechaEmision || ""}`
                               : r.message}
                           </div>
@@ -531,7 +676,12 @@ export default function ImportSriInvoicesModal({
                           )}
                           {r.status === "imported" && (
                             <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold">
-                              Importada
+                              Importada (SRI)
+                            </span>
+                          )}
+                          {r.status === "imported_pdf" && (
+                            <span className="px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200 text-[10px] font-semibold">
+                              Importada (PDF)
                             </span>
                           )}
                           {r.status === "exists" && (
@@ -603,12 +753,12 @@ export default function ImportSriInvoicesModal({
               </button>
               <button
                 type="button"
-                disabled={detectedKeys.length === 0 || parsingFile}
+                disabled={totalToImport === 0 || parsingFile}
                 onClick={handleStartImport}
                 className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 disabled:bg-zinc-300 disabled:cursor-not-allowed text-white text-xs font-semibold transition cursor-pointer"
               >
                 <UploadCloud className="h-4 w-4 text-emerald-400" />
-                Iniciar Importación ({detectedKeys.length})
+                Iniciar Importación ({totalToImport})
               </button>
             </>
           )}
