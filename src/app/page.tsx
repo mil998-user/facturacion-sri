@@ -13,6 +13,7 @@ import { PdfSignerWorkspace } from "@/components/PdfSignerWorkspace";
 import { AdminVersionBanner } from "@/components/AdminVersionBanner";
 import ImportSriInvoicesModal from "@/components/ImportSriInvoicesModal";
 import AdminCompanyManageModal from "@/components/AdminCompanyManageModal";
+import ProformasTab, { type ProformaRecord } from "@/components/ProformasTab";
 import {
   FileText,
   Users,
@@ -166,7 +167,7 @@ interface Invoice {
   }>;
 }
 
-type Tab = "dashboard" | "pos" | "billing" | "history" | "clients" | "products" | "emission_points" | "plans_signature" | "pdf_signer" | "settings" | "api_integrations" | "guia" | "admin" | "admin_approvals" | "admin_companies" | "admin_plans" | "admin_branding" | "admin_email_test";
+type Tab = "dashboard" | "pos" | "billing" | "history" | "proformas" | "clients" | "products" | "emission_points" | "plans_signature" | "pdf_signer" | "settings" | "api_integrations" | "guia" | "admin" | "admin_approvals" | "admin_companies" | "admin_plans" | "admin_branding" | "admin_email_test";
 
 /**
  * Validador oficial de identificaciones ecuatorianas para evitar rechazos y bloqueos del SRI
@@ -3585,6 +3586,18 @@ export default function Home() {
                   <span>Historial SRI</span>
                 </button>
 
+                <button
+                  onClick={() => { setActiveTab("proformas"); setIsMobileSidebarOpen(false); }}
+                  className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 ${
+                    activeTab === "proformas"
+                      ? "bg-zinc-900 text-white shadow-xs"
+                      : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950"
+                  }`}
+                >
+                  <FileText className="h-4.5 w-4.5" />
+                  <span>Proformas</span>
+                </button>
+
                 {userRole === "ADMIN" && (
                   <>
                     <button
@@ -3829,6 +3842,7 @@ export default function Home() {
                 {activeTab === "pos" && "Punto de Venta (POS)"}
                 {activeTab === "billing" && "Nueva Factura Electrónica"}
                 {activeTab === "history" && "Historial de Facturas"}
+                {activeTab === "proformas" && "Proformas y Cotizaciones"}
                 {activeTab === "clients" && "Directorio de Clientes"}
                 {activeTab === "products" && "Catálogo de Productos"}
                 {activeTab === "emission_points" && "Establecimientos y Puntos de Emisión SRI"}
@@ -3849,6 +3863,7 @@ export default function Home() {
               {activeTab === "pos" && "Registro rápido de ventas, códigos de barra y cobro express"}
               {activeTab === "billing" && "Crea y emite comprobantes al SRI de forma guiada"}
               {activeTab === "history" && "Descarga RIDES (PDF), XMLs autorizados y consulta estados"}
+              {activeTab === "proformas" && "Genera cotizaciones en PDF y conviértelas en factura SRI en 1 clic"}
               {activeTab === "clients" && "Administra tus clientes y sus datos de facturación"}
               {activeTab === "products" && "Gestiona códigos, precios e impuestos (IVA)"}
               {activeTab === "emission_points" && "Configura tus establecimientos/sucursales, cajas registradoras y correlativos SRI"}
@@ -6236,6 +6251,48 @@ export default function Home() {
               </div>
 
             </div>
+          )}
+
+          {/* TAB: PROFORMAS / COTIZACIONES */}
+          {activeTab === "proformas" && issuer && (
+            <ProformasTab
+              issuerId={issuer.id}
+              clients={clients}
+              products={products}
+              getApiUrl={getApiUrl}
+              onConvertToInvoice={(proforma: ProformaRecord) => {
+                setBillingClient({
+                  id: 0,
+                  nombres: proforma.clientNombres,
+                  tipoIdentificacion: proforma.clientTipoIdentificacion || "05",
+                  identificacion: proforma.clientIdentificacion,
+                  direccion: proforma.clientDireccion || "S/N",
+                  mail: proforma.clientMail || "",
+                  celular: proforma.clientCelular || "",
+                  telefono: "",
+                });
+                setAddedItems(
+                  (proforma.items || []).map((it) => ({
+                    productId: it.productId || "",
+                    nombre: it.nombre,
+                    precio: String(it.precio || "0"),
+                    iva: String(it.iva || "0"),
+                    cantidad: String(it.cantidad || "1"),
+                    descuento: String(it.descuento || "0"),
+                    notaExtra1: "",
+                    notaExtra2: "",
+                    isDynamic: Boolean(it.isDynamic || !it.productId),
+                    saveToCatalog: false,
+                  }))
+                );
+                setBillingObservaciones(
+                  proforma.observaciones
+                    ? `Ref. ${proforma.numero} · ${proforma.observaciones}`
+                    : `Generada desde ${proforma.numero}`
+                );
+                setActiveTab("billing");
+              }}
+            />
           )}
 
           {/* TAB: CLIENTS */}

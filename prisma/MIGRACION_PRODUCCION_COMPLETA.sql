@@ -126,3 +126,32 @@ CREATE TABLE IF NOT EXISTS "SignatureOrder" (
 -- Asegurar columnas si "SignatureOrder" ya existía
 ALTER TABLE "SignatureOrder" ADD COLUMN IF NOT EXISTS "cedulaFrontalBase64" TEXT;
 ALTER TABLE "SignatureOrder" ADD COLUMN IF NOT EXISTS "cedulaPosteriorBase64" TEXT;
+
+-- ============================================================================
+-- MÓDULO DE PROFORMAS / COTIZACIONES (v2.3.0)
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS "Proforma" (
+  "id" SERIAL NOT NULL,
+  "numero" TEXT NOT NULL,
+  "clientIdentificacion" TEXT NOT NULL,
+  "clientNombres" TEXT NOT NULL,
+  "clientTipoIdentificacion" TEXT NOT NULL DEFAULT '05',
+  "clientDireccion" TEXT NOT NULL DEFAULT 'S/N',
+  "clientMail" TEXT NOT NULL DEFAULT '',
+  "clientCelular" TEXT NOT NULL DEFAULT '',
+  "fechaEmision" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "validezDias" INTEGER NOT NULL DEFAULT 15,
+  "subtotal0" DOUBLE PRECISION NOT NULL DEFAULT 0,
+  "subtotalIva" DOUBLE PRECISION NOT NULL DEFAULT 0,
+  "valorIva" DOUBLE PRECISION NOT NULL DEFAULT 0,
+  "total" DOUBLE PRECISION NOT NULL,
+  "estado" TEXT NOT NULL DEFAULT 'PENDIENTE',
+  "observaciones" TEXT,
+  "itemsJson" TEXT NOT NULL,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "issuerId" INTEGER NOT NULL,
+  CONSTRAINT "Proforma_pkey" PRIMARY KEY ("id"),
+  CONSTRAINT "Proforma_issuerId_fkey" FOREIGN KEY ("issuerId") REFERENCES "Issuer"("id") ON DELETE CASCADE ON UPDATE CASCADE
+);
+CREATE INDEX IF NOT EXISTS "Proforma_issuerId_fechaEmision_idx" ON "Proforma"("issuerId", "fechaEmision");

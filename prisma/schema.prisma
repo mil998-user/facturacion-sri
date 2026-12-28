@@ -58,6 +58,7 @@ model Issuer {
   establishments      Establishment[]
   signatureOrders     SignatureOrder[]
   products            Product[]
+  proformas           Proforma[]
 }
 
 model SystemConfig {
@@ -330,4 +331,31 @@ model PaymentRequest {
   
   issuerId        Int
   issuer          Issuer   @relation(fields: [issuerId], references: [id], onDelete: Cascade)
+}
+
+model Proforma {
+  id                       Int      @id @default(autoincrement())
+  numero                   String   // Ej: "PRO-000001"
+  clientIdentificacion     String
+  clientNombres            String
+  clientTipoIdentificacion String   @default("05")
+  clientDireccion          String   @default("S/N") @db.Text
+  clientMail               String   @default("")
+  clientCelular            String   @default("")
+  fechaEmision             DateTime @default(now())
+  validezDias              Int      @default(15)
+  subtotal0                Float    @default(0.0)
+  subtotalIva              Float    @default(0.0)
+  valorIva                 Float    @default(0.0)
+  total                    Float
+  estado                   String   @default("PENDIENTE") // PENDIENTE | ACEPTADA | FACTURADA | ANULADA
+  observaciones            String?  @db.Text
+  itemsJson                String   @db.Text // JSON de ítems cotizados
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+
+  issuerId                 Int
+  issuer                   Issuer   @relation(fields: [issuerId], references: [id], onDelete: Cascade)
+
+  @@index([issuerId, fechaEmision])
 }
