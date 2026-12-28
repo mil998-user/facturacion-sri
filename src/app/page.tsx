@@ -3622,40 +3622,40 @@ export default function Home() {
                     <button
                       data-tour="tab-emission-points"
                       onClick={() => { setActiveTab("emission_points"); setIsMobileSidebarOpen(false); fetchEmissionPoints(); fetchEstablishments(false); }}
-                      className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-[13px] font-medium transition-colors ${
+                      className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold text-left whitespace-nowrap transition-all duration-200 ${
                         activeTab === "emission_points"
                           ? "bg-zinc-900 text-white shadow-xs"
                           : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950"
                       }`}
                     >
-                      <Store className="h-4 w-4" />
-                      <span>Establecimientos y Cajas</span>
+                      <Store className="h-4.5 w-4.5 shrink-0" />
+                      <span className="truncate">Establecimientos y Cajas</span>
                     </button>
 
                     <button
                       data-tour="tab-plans"
                       onClick={() => { setActiveTab("plans_signature"); setIsMobileSidebarOpen(false); }}
-                      className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-[13px] font-medium transition-colors ${
+                      className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold text-left whitespace-nowrap transition-all duration-200 ${
                         activeTab === "plans_signature"
                           ? "bg-zinc-900 text-white shadow-xs"
-                          : "text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950"
+                          : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950"
                       }`}
                     >
-                      <ShieldCheck className="h-4 w-4 text-emerald-600" />
-                      <span>Planes y Firma Electrónica</span>
+                      <ShieldCheck className="h-4.5 w-4.5 text-emerald-600 shrink-0" />
+                      <span className="truncate">Planes y Firma</span>
                     </button>
 
                     <button
                       data-tour="tab-pdf-signer"
                       onClick={() => { setActiveTab("pdf_signer"); setIsMobileSidebarOpen(false); }}
-                      className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-[13px] font-medium transition-colors ${
+                      className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold text-left whitespace-nowrap transition-all duration-200 ${
                         activeTab === "pdf_signer"
                           ? "bg-zinc-900 text-white shadow-xs"
-                          : "text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950"
+                          : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950"
                       }`}
                     >
-                      <FileText className="h-4 w-4 text-zinc-600" />
-                      <span>Firmar Documentos PDF</span>
+                      <FileText className="h-4.5 w-4.5 shrink-0" />
+                      <span className="truncate">Firmar Documentos PDF</span>
                     </button>
 
                     <button
