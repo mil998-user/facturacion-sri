@@ -103,15 +103,32 @@ export async function POST(request: Request) {
         password,
       } = body;
 
-      if (!ruc || !nombres || !apellidos || !nombreEmpresa || !razonSocial || !direccion || !email || !password) {
-        return NextResponse.json({ error: "Faltan campos obligatorios para el registro de la empresa." }, { status: 400 });
+      const cleanRuc = String(ruc || "").replace(/\D/g, "");
+      const displayName = String(razonSocial || nombreEmpresa || nombres || "").trim();
+      const cleanEmail = String(email || "").trim().toLowerCase();
+      const cleanPassword = String(password || "");
+
+      if (!cleanRuc || cleanRuc.length !== 13 || !displayName || !cleanEmail || cleanPassword.length < 4) {
+        return NextResponse.json(
+          { error: "Completa RUC (13 dígitos), Nombre o Razón Social, Correo y Contraseña (mínimo 4 caracteres)." },
+          { status: 400 }
+        );
       }
 
       // Verificar si el RUC ya existe
-      const existing = await db.issuer.findUnique({ where: { ruc } });
+      const existing = await db.issuer.findUnique({ where: { ruc: cleanRuc } });
       if (existing) {
         return NextResponse.json({ error: "Este número de RUC ya se encuentra registrado." }, { status: 400 });
       }
+
+      // Derivar campos complementarios automáticamente si el registro fue simplificado
+      const nameParts = displayName.split(/\s+/).filter(Boolean);
+      const derivedNombres = String(nombres || nameParts.slice(0, Math.max(1, Math.ceil(nameParts.length / 2))).join(" ")).trim();
+      const derivedApellidos = String(apellidos || (nameParts.length > 1 ? nameParts.slice(Math.ceil(nameParts.length / 2)).join(" ") : "—")).trim();
+      const derivedNombreEmpresa = String(nombreEmpresa || displayName).trim();
+      const derivedRazonSocial = String(razonSocial || displayName).trim().toUpperCase();
+      const derivedDireccion = String(direccion || "S/N").trim();
+      const derivedCelular = String(celular || "").trim();
 
       // Obtener saldo de cortesía por defecto del SystemConfig
       let sysConfig = await db.systemConfig.findFirst();
@@ -120,15 +137,14 @@ export async function POST(request: Request) {
           data: {
             adminPassword: "1104759574.1998",
             adminWhatsapp: "593999999999",
-            bankAccounts: "Banco Pichincha - Ahorros: 2200123456 (Beneficiario: FácilSRI)",
+            bankAccounts: "Banco Pichincha - Ahorros: 2200123456 (Beneficiario: Lojafac)",
             defaultBalance: 1.0,
             pricePerInvoice: 0.10,
-            monthlyPlanFee: 15.0,
+            monthlyPlanFee: 30.0,
           },
         });
       }
 
-      // Los nuevos usuarios inician en la modalidad BILLETERA (Pago por Factura) con $1.00 gratis
       const subscriptionEnds = new Date();
       subscriptionEnds.setDate(subscriptionEnds.getDate() + 30);
 
@@ -136,18 +152,19 @@ export async function POST(request: Request) {
 
       const newIssuer = await db.issuer.create({
         data: {
-          ruc,
-          nombres,
-          apellidos,
-          nombreEmpresa,
-          razonSocial,
-          direccion,
-          email,
-          celular,
-          password,
+          ruc: cleanRuc,
+          nombres: derivedNombres,
+          apellidos: derivedApellidos,
+          nombreEmpresa: derivedNombreEmpresa,
+          razonSocial: derivedRazonSocial,
+          direccion: derivedDireccion,
+          email: cleanEmail,
+          celular: derivedCelular,
+          password: cleanPassword,
           status: "ACTIVE",
           planType: "PAY_PER_INVOICE",
-          monthlyFee: sysConfig.monthlyPlanFee ?? 15.0,
+          planName: "Pago por Factura",
+          monthlyFee: sysConfig.monthlyPlanFee ?? 30.0,
           balance: initialBalance,
           subscriptionEnds,
           startSecuencial: "000000001",

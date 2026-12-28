@@ -38,14 +38,26 @@ function AuthForm() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "err" | "ok"; text: string } | null>(null);
 
+  const [plans, setPlans] = useState<Array<{
+    id: number;
+    code: string;
+    name: string;
+    billingType: string;
+    price: number;
+    invoiceLimit: number;
+    isUnlimited: boolean;
+    durationDays: number;
+    allowMultiEstablishment: boolean;
+    badge?: string | null;
+  }>>([]);
+  const [selectedPlanCode, setSelectedPlanCode] = useState<string>(
+    searchParams.get("plan") || "PAY_PER_INVOICE"
+  );
+
   const [loginForm, setLoginForm] = useState({ identifier: "", password: "" });
   const [registerForm, setRegisterForm] = useState({
     ruc: "",
-    nombres: "",
-    apellidos: "",
-    nombreEmpresa: "",
     razonSocial: "",
-    direccion: "",
     email: "",
     celular: "",
     password: "",
@@ -71,6 +83,14 @@ function AuthForm() {
         if (data && !data.error) {
           setSystemConfig(data.data || data);
         }
+      })
+      .catch(() => {});
+
+    fetch("/api/plans")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const list = Array.isArray(data) ? data : data?.plans || [];
+        setPlans(list);
       })
       .catch(() => {});
 
@@ -130,13 +150,13 @@ function AuthForm() {
     }
   };
 
-  // 2. Registro de Empresa
+  // 2. Registro de Empresa (Simplificado: 5 campos + Plan)
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setFeedback(null);
     const f = registerForm;
-    if (!f.ruc || !f.nombres || !f.apellidos || !f.nombreEmpresa || !f.razonSocial || !f.direccion || !f.email || !f.password) {
-      setFeedback({ type: "err", text: "Completa todos los campos obligatorios del registro." });
+    if (!f.ruc || !f.razonSocial.trim() || !f.email.trim() || !f.celular.trim() || !f.password) {
+      setFeedback({ type: "err", text: "Completa los 5 campos obligatorios para crear tu cuenta." });
       return;
     }
     if (f.ruc.length !== 13) {
@@ -151,20 +171,31 @@ function AuthForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "register",
-          ...f,
+          ruc: f.ruc,
+          razonSocial: f.razonSocial.trim(),
+          nombreEmpresa: f.razonSocial.trim(),
+          email: f.email.trim(),
+          celular: f.celular.trim(),
+          password: f.password,
         }),
       });
       const data = await res.json();
 
       if (res.ok && data.success) {
+        const wantsPaidPlan = selectedPlanCode !== "PAY_PER_INVOICE";
         setFeedback({
           type: "ok",
-          text: `Cuenta creada con éxito. Acreditamos $${defaultBalance.toFixed(2)} USD de cortesía. Ingresando...`,
+          text: wantsPaidPlan
+            ? "Cuenta creada con éxito. Llevándote a activar tu plan elegido..."
+            : `Cuenta creada con éxito. Acreditamos $${defaultBalance.toFixed(2)} USD de cortesía. Ingresando...`,
         });
         localStorage.setItem("activeIssuerId", String(data.issuer.id));
         localStorage.setItem("userRole", "ADMIN");
         localStorage.removeItem("operatorEmissionPoint");
         localStorage.removeItem("isAdminLoggedIn");
+        if (wantsPaidPlan) {
+          sessionStorage.setItem("postAuthTab", "plans_signature");
+        }
         setTimeout(() => {
           window.location.href = "/";
         }, 650);
@@ -419,16 +450,73 @@ function AuthForm() {
               </form>
             )}
 
-            {/* TAB 2: REGISTRO DE EMPRESA */}
+            {/* TAB 2: REGISTRO DE EMPRESA SIMPLIFICADO */}
             {activeTab === "register" && (
               <form onSubmit={handleRegister} className="space-y-4">
                 <div>
-                  <h2 className="text-lg font-semibold text-zinc-950 tracking-tight">Crear cuenta de empresa</h2>
+                  <h2 className="text-lg font-semibold text-zinc-950 tracking-tight">Crear cuenta en 30 segundos</h2>
                   <p className="text-xs text-zinc-500 mt-0.5">
-                    Incluye <strong className="text-emerald-700">${defaultBalance.toFixed(2)} USD</strong> de cortesía para probar la emisión SRI.
+                    Empieza con <strong className="text-emerald-700">${defaultBalance.toFixed(2)} USD</strong> de cortesía o elige tu plan.
                   </p>
                 </div>
 
+                {/* Selector visual de Plan Comercial */}
+                <div className="space-y-2">
+                  <label className="block text-xs font-medium text-zinc-700">¿Con qué plan deseas empezar?</label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {plans.map((plan) => {
+                      const isSelected = selectedPlanCode === plan.code;
+                      return (
+                        <button
+                          key={plan.id}
+                          type="button"
+                          onClick={() => setSelectedPlanCode(plan.code)}
+                          className={`text-left p-2.5 rounded-xl border transition cursor-pointer ${
+                            isSelected
+                              ? "border-zinc-950 bg-zinc-950 text-white shadow-xs"
+                              : "border-zinc-200 bg-zinc-50/70 hover:border-zinc-400 text-zinc-900"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold truncate">{plan.name}</span>
+                            <span className={`text-xs font-bold tabular-nums shrink-0 ${isSelected ? "text-emerald-400" : "text-emerald-700"}`}>
+                              ${plan.price.toFixed(2)}
+                            </span>
+                          </div>
+                          <p className={`text-[10px] mt-0.5 truncate ${isSelected ? "text-zinc-300" : "text-zinc-500"}`}>
+                            {plan.billingType === "PAY_PER_INVOICE"
+                              ? "Por cada factura emitida · Sin cuotas"
+                              : plan.isUnlimited || plan.billingType === "UNLIMITED"
+                              ? `Facturas ilimitadas · Multi-sucursal`
+                              : `${plan.invoiceLimit} facturas · Multi-sucursal`}
+                          </p>
+                        </button>
+                      );
+                    })}
+
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPlanCode("ANNUAL_SIGNATURE")}
+                      className={`text-left p-2.5 rounded-xl border transition cursor-pointer ${
+                        selectedPlanCode === "ANNUAL_SIGNATURE"
+                          ? "border-emerald-700 bg-emerald-700 text-white shadow-xs"
+                          : "border-emerald-200 bg-emerald-50/60 hover:border-emerald-400 text-emerald-950"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold truncate">Firma Electrónica + 1 Año</span>
+                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${selectedPlanCode === "ANNUAL_SIGNATURE" ? "bg-white/20 text-white" : "bg-emerald-100 text-emerald-800"}`}>
+                          1-5 años
+                        </span>
+                      </div>
+                      <p className={`text-[10px] mt-0.5 truncate ${selectedPlanCode === "ANNUAL_SIGNATURE" ? "text-emerald-100" : "text-emerald-800"}`}>
+                        Incluye 1 año de facturación electrónica
+                      </p>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Solo 5 campos esenciales */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="sm:col-span-2">
                     <label className="block text-xs font-medium text-zinc-700 mb-1">RUC (13 dígitos) *</label>
@@ -441,57 +529,18 @@ function AuthForm() {
                         setRegisterForm({ ...registerForm, ruc: e.target.value.replace(/\D/g, "") })
                       }
                       placeholder="1104759574001"
-                      className="w-full px-3 py-2 rounded-lg border border-zinc-300 text-sm font-mono tabular-nums focus:outline-none focus:border-zinc-950"
+                      className="w-full px-3 py-2.5 rounded-lg border border-zinc-300 text-sm font-mono tabular-nums focus:outline-none focus:border-zinc-950"
                     />
                   </div>
-                  <div>
-                    <label className="block text-xs font-medium text-zinc-700 mb-1">Nombres *</label>
-                    <input
-                      type="text"
-                      required
-                      value={registerForm.nombres}
-                      onChange={(e) => setRegisterForm({ ...registerForm, nombres: e.target.value })}
-                      className="w-full px-3 py-2 rounded-lg border border-zinc-300 text-sm focus:outline-none focus:border-zinc-950"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-zinc-700 mb-1">Apellidos *</label>
-                    <input
-                      type="text"
-                      required
-                      value={registerForm.apellidos}
-                      onChange={(e) => setRegisterForm({ ...registerForm, apellidos: e.target.value })}
-                      className="w-full px-3 py-2 rounded-lg border border-zinc-300 text-sm focus:outline-none focus:border-zinc-950"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-zinc-700 mb-1">Nombre Comercial *</label>
-                    <input
-                      type="text"
-                      required
-                      value={registerForm.nombreEmpresa}
-                      onChange={(e) => setRegisterForm({ ...registerForm, nombreEmpresa: e.target.value })}
-                      className="w-full px-3 py-2 rounded-lg border border-zinc-300 text-sm focus:outline-none focus:border-zinc-950"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-zinc-700 mb-1">Razón Social (SRI) *</label>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-medium text-zinc-700 mb-1">Nombre o Razón Social *</label>
                     <input
                       type="text"
                       required
                       value={registerForm.razonSocial}
                       onChange={(e) => setRegisterForm({ ...registerForm, razonSocial: e.target.value })}
-                      className="w-full px-3 py-2 rounded-lg border border-zinc-300 text-sm focus:outline-none focus:border-zinc-950"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-medium text-zinc-700 mb-1">Dirección Matriz *</label>
-                    <input
-                      type="text"
-                      required
-                      value={registerForm.direccion}
-                      onChange={(e) => setRegisterForm({ ...registerForm, direccion: e.target.value })}
-                      className="w-full px-3 py-2 rounded-lg border border-zinc-300 text-sm focus:outline-none focus:border-zinc-950"
+                      placeholder="Ej. Juan Pérez o Comercial Loja S.A."
+                      className="w-full px-3 py-2.5 rounded-lg border border-zinc-300 text-sm focus:outline-none focus:border-zinc-950"
                     />
                   </div>
                   <div>
@@ -501,7 +550,8 @@ function AuthForm() {
                       required
                       value={registerForm.email}
                       onChange={(e) => setRegisterForm({ ...registerForm, email: e.target.value })}
-                      className="w-full px-3 py-2 rounded-lg border border-zinc-300 text-sm focus:outline-none focus:border-zinc-950"
+                      placeholder="correo@ejemplo.com"
+                      className="w-full px-3 py-2.5 rounded-lg border border-zinc-300 text-sm focus:outline-none focus:border-zinc-950"
                     />
                   </div>
                   <div>
@@ -511,7 +561,8 @@ function AuthForm() {
                       required
                       value={registerForm.celular}
                       onChange={(e) => setRegisterForm({ ...registerForm, celular: e.target.value })}
-                      className="w-full px-3 py-2 rounded-lg border border-zinc-300 text-sm tabular-nums focus:outline-none focus:border-zinc-950"
+                      placeholder="0991234567"
+                      className="w-full px-3 py-2.5 rounded-lg border border-zinc-300 text-sm tabular-nums focus:outline-none focus:border-zinc-950"
                     />
                   </div>
                   <div className="sm:col-span-2">
@@ -524,7 +575,7 @@ function AuthForm() {
                         value={registerForm.password}
                         onChange={(e) => setRegisterForm({ ...registerForm, password: e.target.value })}
                         placeholder="Mínimo 4 caracteres"
-                        className="w-full px-3 py-2 pr-10 rounded-lg border border-zinc-300 text-sm focus:outline-none focus:border-zinc-950"
+                        className="w-full px-3 py-2.5 pr-10 rounded-lg border border-zinc-300 text-sm focus:outline-none focus:border-zinc-950"
                       />
                       <button
                         type="button"
@@ -542,7 +593,13 @@ function AuthForm() {
                   disabled={isSubmitting}
                   className="w-full py-2.5 px-4 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white text-xs font-medium inline-flex items-center justify-center gap-2 transition disabled:opacity-50 cursor-pointer"
                 >
-                  <span>{isSubmitting ? "Creando cuenta..." : "Crear cuenta y comenzar"}</span>
+                  <span>
+                    {isSubmitting
+                      ? "Creando cuenta..."
+                      : selectedPlanCode === "PAY_PER_INVOICE"
+                      ? "Crear cuenta gratis y comenzar"
+                      : "Crear cuenta y activar mi plan"}
+                  </span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </form>

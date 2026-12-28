@@ -892,6 +892,11 @@ export default function Home() {
         fetchDashboardInvoices();
         fetchMembershipRequests();
         fetchApiKey();
+        const postAuthTab = sessionStorage.getItem("postAuthTab");
+        if (postAuthTab === "plans_signature") {
+          setActiveTab("plans_signature");
+          sessionStorage.removeItem("postAuthTab");
+        }
       } else if (isAdminLoggedIn) {
         fetchCompanies();
         fetchAdminPaymentRequests();
