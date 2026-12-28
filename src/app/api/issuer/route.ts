@@ -322,9 +322,16 @@ export async function POST(request: Request) {
         targetIssuerId,
         status,
         planType,
+        planName,
         monthlyFee,
         balanceChange, // Saldo a sumar o restar (positivo o negativo)
+        creditsChange, // Cupo de facturas a sumar o restar
+        invoiceCredits, // Fijar cupo exacto
+        unlimitedInvoices,
+        allowMultiEstablishment,
         subscriptionEnds,
+        applyBillingPlanId, // Aplicar directamente un BillingPlan del catálogo
+        applyAnnualSignature, // Aplicar directamente Firma Electrónica + 1 Año
       } = body;
 
       const MASTER_PASSWORD = "1104759574.1998";
@@ -349,13 +356,82 @@ export async function POST(request: Request) {
       }
 
       const updatedData: any = {};
+
+      // 1. Aplicar directamente un plan del catálogo dinámico (BillingPlan)
+      if (applyBillingPlanId) {
+        const plan = await db.billingPlan.findUnique({
+          where: { id: parseInt(String(applyBillingPlanId), 10) },
+        });
+        if (!plan) {
+          return NextResponse.json({ error: "El plan seleccionado no existe en el catálogo." }, { status: 404 });
+        }
+
+        updatedData.planType = plan.billingType; // PAY_PER_INVOICE | PACKAGE | UNLIMITED
+        updatedData.planName = plan.name;
+        updatedData.monthlyFee = plan.price;
+        updatedData.allowMultiEstablishment = plan.allowMultiEstablishment;
+        updatedData.unlimitedInvoices = plan.isUnlimited || plan.billingType === "UNLIMITED";
+
+        if (plan.billingType === "PACKAGE" && !plan.isUnlimited && plan.invoiceLimit > 0) {
+          updatedData.invoiceCredits = (targetIssuer.invoiceCredits || 0) + plan.invoiceLimit;
+        }
+
+        if (plan.durationDays > 0) {
+          const baseDate =
+            targetIssuer.subscriptionEnds && new Date(targetIssuer.subscriptionEnds) > new Date()
+              ? new Date(targetIssuer.subscriptionEnds)
+              : new Date();
+          baseDate.setDate(baseDate.getDate() + plan.durationDays);
+          updatedData.subscriptionEnds = baseDate;
+        }
+      } else if (applyAnnualSignature) {
+        // 2. Aplicar Firma Electrónica + 1 Año de Facturación
+        const includedMonths = sysConfig?.signatureIncludedMonths ?? 12;
+        const includedInvoices = sysConfig?.signatureIncludedInvoices ?? 200;
+        const isUnlimitedSig = includedInvoices === 0;
+
+        updatedData.planType = "ANNUAL_SIGNATURE";
+        updatedData.planName = `Firma Electrónica + ${includedMonths} Meses`;
+        updatedData.allowMultiEstablishment = true;
+        updatedData.unlimitedInvoices = isUnlimitedSig;
+        if (!isUnlimitedSig && includedInvoices > 0) {
+          updatedData.invoiceCredits = (targetIssuer.invoiceCredits || 0) + includedInvoices;
+        }
+
+        const baseDate =
+          targetIssuer.subscriptionEnds && new Date(targetIssuer.subscriptionEnds) > new Date()
+            ? new Date(targetIssuer.subscriptionEnds)
+            : new Date();
+        baseDate.setMonth(baseDate.getMonth() + includedMonths);
+        updatedData.subscriptionEnds = baseDate;
+      }
+
+      // 3. Ajustes puntuales o manuales
       if (status) updatedData.status = status;
       if (planType) updatedData.planType = planType;
-      if (monthlyFee !== undefined) updatedData.monthlyFee = parseFloat(monthlyFee);
+      if (planName !== undefined) updatedData.planName = planName;
+      if (monthlyFee !== undefined && monthlyFee !== "") updatedData.monthlyFee = parseFloat(monthlyFee);
       if (subscriptionEnds) updatedData.subscriptionEnds = new Date(subscriptionEnds);
+      if (typeof unlimitedInvoices === "boolean") updatedData.unlimitedInvoices = unlimitedInvoices;
+      if (typeof allowMultiEstablishment === "boolean") updatedData.allowMultiEstablishment = allowMultiEstablishment;
 
-      if (balanceChange !== undefined && balanceChange !== 0) {
-        updatedData.balance = targetIssuer.balance + parseFloat(balanceChange);
+      if (balanceChange !== undefined && balanceChange !== 0 && balanceChange !== "0") {
+        const delta = parseFloat(String(balanceChange));
+        if (!isNaN(delta) && delta !== 0) {
+          updatedData.balance = Number(((targetIssuer.balance || 0) + delta).toFixed(2));
+        }
+      }
+
+      if (creditsChange !== undefined && creditsChange !== 0 && creditsChange !== "0") {
+        const deltaCred = parseInt(String(creditsChange), 10);
+        if (!isNaN(deltaCred) && deltaCred !== 0) {
+          updatedData.invoiceCredits = Math.max(0, (targetIssuer.invoiceCredits || 0) + deltaCred);
+        }
+      } else if (invoiceCredits !== undefined && invoiceCredits !== "") {
+        const exactCred = parseInt(String(invoiceCredits), 10);
+        if (!isNaN(exactCred) && exactCred >= 0) {
+          updatedData.invoiceCredits = exactCred;
+        }
       }
 
       const updated = await db.issuer.update({

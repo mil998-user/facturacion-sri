@@ -12,6 +12,7 @@ import { TutorialsHub } from "@/components/TutorialsHub";
 import { PdfSignerWorkspace } from "@/components/PdfSignerWorkspace";
 import { AdminVersionBanner } from "@/components/AdminVersionBanner";
 import ImportSriInvoicesModal from "@/components/ImportSriInvoicesModal";
+import AdminCompanyManageModal from "@/components/AdminCompanyManageModal";
 import {
   FileText,
   Users,
@@ -101,9 +102,13 @@ interface Issuer {
   
   // Campos SaaS
   status: string;
-  planType: string; // MONTHLY, PAY_PER_INVOICE
+  planType: string; // PAY_PER_INVOICE, PACKAGE, UNLIMITED, ANNUAL_SIGNATURE, MONTHLY
+  planName?: string | null;
   monthlyFee: number;
   balance: number;
+  invoiceCredits?: number;
+  unlimitedInvoices?: boolean;
+  allowMultiEstablishment?: boolean;
   subscriptionEnds: string;
 }
 
@@ -6763,22 +6768,51 @@ export default function Home() {
                                 <span className="font-mono text-slate-400 text-[10px]">{c.ruc}</span>
                               </td>
                               <td className="px-4 py-3">
-                                <span className="font-bold text-slate-500 uppercase text-[10px]">
-                                  {c.planType === "MONTHLY" ? "Mensualidad" : "Por Factura"}
-                                </span>
+                                <div className="flex flex-col gap-0.5">
+                                  <span className="font-bold text-slate-700 uppercase text-[10px]">
+                                    {c.planName ||
+                                      (c.planType === "PAY_PER_INVOICE"
+                                        ? "Pago por Factura"
+                                        : c.planType === "UNLIMITED"
+                                        ? "Plan Ilimitado"
+                                        : c.planType === "ANNUAL_SIGNATURE"
+                                        ? "Firma + 1 Año"
+                                        : c.planType === "PACKAGE" || c.planType === "PACKAGE_200"
+                                        ? "Plan por Paquete"
+                                        : "Mensualidad")}
+                                  </span>
+                                  {c.allowMultiEstablishment && (
+                                    <span className="text-[9px] font-semibold text-emerald-700">
+                                      Multi-establecimiento
+                                    </span>
+                                  )}
+                                </div>
                               </td>
                               <td className="px-4 py-3">
-                                {c.planType === "MONTHLY" ? (
-                                  <span className="font-bold text-slate-700">
-                                    {(() => {
-                                      const d = new Date(c.subscriptionEnds);
-                                      return `${d.getDate()}/${d.getMonth()+1}/${d.getFullYear()}`;
-                                    })()}
-                                  </span>
+                                {c.planType === "PAY_PER_INVOICE" ? (
+                                  <div className="flex flex-col">
+                                    <span className={`font-black tabular-nums ${c.balance < (systemConfig?.pricePerInvoice ?? 0.10) ? "text-red-500" : "text-slate-800"}`}>
+                                      ${c.balance.toFixed(2)}
+                                    </span>
+                                    <span className="text-[9px] text-slate-400 tabular-nums">
+                                      ≈ {Math.floor(c.balance / Math.max(systemConfig?.pricePerInvoice ?? 0.10, 0.01))} fact.
+                                    </span>
+                                  </div>
                                 ) : (
-                                  <span className={`font-black ${c.balance < (systemConfig?.pricePerInvoice ?? 0.10) ? "text-red-500" : "text-slate-800"}`}>
-                                    ${c.balance.toFixed(2)}
-                                  </span>
+                                  <div className="flex flex-col">
+                                    <span className="font-black text-emerald-700 tabular-nums text-xs">
+                                      {c.unlimitedInvoices || c.planType === "UNLIMITED"
+                                        ? "Ilimitado"
+                                        : `${c.invoiceCredits ?? 0} facturas`}
+                                    </span>
+                                    <span className="text-[9px] text-slate-400 font-mono">
+                                      Vence:{" "}
+                                      {(() => {
+                                        const d = new Date(c.subscriptionEnds);
+                                        return `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
+                                      })()}
+                                    </span>
+                                  </div>
                                 )}
                               </td>
                               <td className="px-4 py-3 text-center">
@@ -10067,142 +10101,14 @@ curl -X GET "${originUrl}/api/v1/emission-points" \\
         </div>
       )}
 
-      {/* MODAL: GESTIONAR MEMBRESÍA DE EMPRESA (ADMIN PANEL) */}
-      {editingCompany && (
-        <div className="fixed inset-0 z-50 bg-black/30 flex items-center justify-center p-4 backdrop-blur-xs font-sans">
-          <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6 border border-slate-100 animate-scale-up space-y-5">
-            <h3 className="text-sm font-bold text-slate-800 tracking-tight border-b border-slate-100 pb-3 flex items-center uppercase">
-              <Building className="h-5 w-5 mr-2 text-blue-600" /> Gestionar Membresía: {editingCompany.nombreEmpresa}
-            </h3>
-
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-3 text-xs">
-                <div>
-                  <span className="text-slate-400 block font-medium">RUC de la Empresa:</span>
-                  <span className="font-mono font-bold text-slate-700">{editingCompany.ruc}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block font-medium">Estado del Servicio:</span>
-                  <span className={`font-bold uppercase ${editingCompany.status === "ACTIVE" ? "text-green-600" : "text-red-500"}`}>
-                    {editingCompany.status === "ACTIVE" ? "Activo" : "Suspendido"}
-                  </span>
-                </div>
-              </div>
-
-              {/* Toggle Habilitación / Suspensión */}
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleUpdateCompanyMembership(editingCompany.id, { status: editingCompany.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE" })}
-                  className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold border transition-colors ${
-                    editingCompany.status === "ACTIVE"
-                      ? "border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
-                      : "border-green-200 bg-green-50 text-green-700 hover:bg-green-100"
-                  }`}
-                >
-                  {editingCompany.status === "ACTIVE" ? "Suspender Empresa 🚫" : "Habilitar Empresa ✓"}
-                </button>
-              </div>
-
-              {/* Editar tipo de plan y mensualidad */}
-              <div className="border-t border-slate-100 pt-4 space-y-3">
-                <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Esquema y Tarifas de Facturación</h4>
-                
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                      Tipo de Plan
-                    </label>
-                    <select
-                      value={editingCompany.planType}
-                      onChange={(e) => handleUpdateCompanyMembership(editingCompany.id, { planType: e.target.value })}
-                      className="block w-full px-2 py-1.5 border border-slate-200 rounded-lg text-slate-700 text-xs focus:outline-none focus:border-blue-600"
-                    >
-                      <option value="MONTHLY">MENSUALIDAD</option>
-                      <option value="PAY_PER_INVOICE">BILLETERA (SALDO)</option>
-                    </select>
-                  </div>
-                  
-                  {editingCompany.planType === "MONTHLY" ? (
-                    <div>
-                      <label className="block text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                        Cuota Mensual ($)
-                      </label>
-                      <input
-                        type="number"
-                        step="any"
-                        value={editingCompany.monthlyFee}
-                        onChange={(e) => handleUpdateCompanyMembership(editingCompany.id, { monthlyFee: e.target.value })}
-                        className="block w-full px-2 py-1.5 border border-slate-200 rounded-lg text-slate-800 text-xs text-center font-bold focus:outline-none focus:border-blue-600"
-                      />
-                    </div>
-                  ) : (
-                    <div>
-                      <label className="block text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                        Saldo Actual
-                      </label>
-                      <input
-                        type="text"
-                        disabled
-                        value={`$${editingCompany.balance.toFixed(2)}`}
-                        className="block w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-400 text-xs text-center font-black"
-                      />
-                    </div>
-                  )}
-                </div>
-
-                {editingCompany.planType === "MONTHLY" ? (
-                  <div>
-                    <label className="block text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                      Fecha de Vencimiento de Membresía
-                    </label>
-                    <input
-                      type="date"
-                      value={editingCompany.subscriptionEnds.split("T")[0]}
-                      onChange={(e) => handleUpdateCompanyMembership(editingCompany.id, { subscriptionEnds: e.target.value })}
-                      className="block w-full px-2 py-1.5 border border-slate-200 rounded-lg text-slate-800 text-xs text-center font-mono font-bold focus:outline-none focus:border-blue-600"
-                    />
-                  </div>
-                ) : (
-                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2">
-                    <label className="block text-[9px] font-bold text-slate-400 uppercase tracking-wider">
-                      Recargar / Ajustar Saldo de Billetera ($)
-                    </label>
-                    <div className="flex gap-2">
-                      <input
-                        type="number"
-                        step="any"
-                        placeholder="ej. 20.00"
-                        value={balanceChangeVal}
-                        onChange={(e) => setBalanceChangeVal(e.target.value)}
-                        className="block w-full px-2 py-1 border border-slate-200 rounded-lg text-slate-800 text-xs text-center font-bold focus:outline-none focus:border-blue-600"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => handleWalletRecharge(editingCompany.id)}
-                        className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-3 rounded-lg transition-colors"
-                      >
-                        Recargar
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-            </div>
-
-            <div className="flex justify-end pt-4 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setEditingCompany(null)}
-                className="px-6 py-2 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-lg text-xs transition-colors"
-              >
-                Cerrar Gestión
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* MODAL: GESTIONAR EMPRESA Y PLANES VIGENTES (ADMIN PANEL) */}
+      <AdminCompanyManageModal
+        company={editingCompany}
+        onClose={() => setEditingCompany(null)}
+        getApiUrl={getApiUrl}
+        systemConfig={systemConfig}
+        onUpdateCompany={handleUpdateCompanyMembership}
+      />
 
       {/* MODAL: NUEVO PRODUCTO MANUAL */}
       {showManualProductModal && (
