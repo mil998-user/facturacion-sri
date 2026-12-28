@@ -438,15 +438,18 @@ function AuthForm() {
                   <ArrowRight className="w-4 h-4" />
                 </button>
 
-                <p className="text-center text-xs text-zinc-500 pt-1">
-                  ¿Aún no tienes cuenta?{" "}
+                <div className="pt-3 border-t border-zinc-200 space-y-2.5">
+                  <p className="text-center text-xs font-medium text-zinc-500">
+                    ¿Aún no tienes cuenta en {brandName}?
+                  </p>
                   <Link
                     href="/registro"
-                    className="font-medium text-zinc-950 underline underline-offset-4 hover:text-emerald-700"
+                    className="w-full py-3 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-xs transition"
                   >
-                    Crear cuenta por pasos
+                    <span>Crear cuenta nueva</span>
+                    <ArrowRight className="w-4 h-4" />
                   </Link>
-                </p>
+                </div>
               </form>
             )}
 
