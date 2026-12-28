@@ -7292,19 +7292,6 @@ export default function Home() {
                   <Settings className="h-4 w-4" />
                   <span>2. Parámetros Globales & Cuentas (CRUD + QR)</span>
                 </button>
-
-                <button
-                  type="button"
-                  onClick={() => setAdminSubTab("PLANS")}
-                  className={`flex-1 py-2.5 px-4 rounded-xl font-extrabold text-xs transition-all flex items-center justify-center space-x-2 ${
-                    adminSubTab === "PLANS"
-                      ? "bg-white text-blue-600 shadow-sm border border-slate-200/80"
-                      : "text-slate-500 hover:text-slate-800"
-                  }`}
-                >
-                  <CreditCard className="h-4 w-4" />
-                  <span>3. Tarifas y Planes Comerciales</span>
-                </button>
               </div>
 
               {/* CONTENIDO SUB-PESTAÑA 1: BRANDING & SEO */}
@@ -7705,90 +7692,6 @@ export default function Home() {
                       </table>
                     </div>
                   </div>
-                </div>
-              )}
-
-              {/* CONTENIDO SUB-PESTAÑA 3: PLANES Y TARIFAS SAAS */}
-              {adminSubTab === "PLANS" && (
-                <div className="bg-white border border-slate-200 rounded-2xl shadow-xs p-6">
-                  <h3 className="text-sm font-bold text-slate-800 tracking-tight border-b border-slate-100 pb-4 flex items-center mb-6">
-                    <CreditCard className="h-4 w-4 mr-2 text-violet-600" /> Configuración de Tarifas y Modalidades Comerciales SaaS
-                  </h3>
-
-                  <form onSubmit={handleSavePlansTariff} className="space-y-6">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      
-                      {/* Modalidad 1: Pago por Factura */}
-                      <div className="border border-emerald-100 bg-emerald-50/40 p-5 rounded-2xl space-y-3">
-                        <div className="flex items-center justify-between">
-                          <h4 className="text-xs font-black text-emerald-800 uppercase tracking-wider flex items-center">
-                            <Receipt className="h-4 w-4 mr-1.5 text-emerald-600" /> Modalidad 1: Pago Por Uso (Billetera)
-                          </h4>
-                          <span className="bg-emerald-100 text-emerald-800 text-[9px] font-bold px-2 py-0.5 rounded-full">Recargable</span>
-                        </div>
-                        <p className="text-[10px] text-emerald-700 leading-normal">
-                          Configura la tarifa individual que se descontará de la billetera del cliente por cada factura electrónica autorizada.
-                        </p>
-                        <div>
-                          <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                            Precio en USD por Factura Emitida ($)
-                          </label>
-                          <div className="relative">
-                            <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 text-xs font-bold">$</span>
-                            <input
-                              type="number"
-                              step="0.01"
-                              min="0.01"
-                              required
-                              value={plansTariffForm.pricePerInvoice}
-                              onChange={(e) => setPlansTariffForm({ ...plansTariffForm, pricePerInvoice: e.target.value })}
-                              className="block w-full pl-8 pr-3 py-2 border border-slate-200 rounded-xl text-slate-800 text-xs focus:outline-none focus:border-emerald-600 font-black text-base"
-                            />
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Modalidad 2: Plan Mensual Ilimitado */}
-                      <div className="border border-violet-100 bg-violet-50/40 p-5 rounded-2xl space-y-3">
-                        <div className="flex items-center justify-between">
-                          <h4 className="text-xs font-black text-violet-800 uppercase tracking-wider flex items-center">
-                            <Sparkles className="h-4 w-4 mr-1.5 text-violet-600" /> Modalidad 2: Suscripción Mensual
-                          </h4>
-                          <span className="bg-violet-100 text-violet-800 text-[9px] font-bold px-2 py-0.5 rounded-full">30 Días Ilimitados</span>
-                        </div>
-                        <p className="text-[10px] text-violet-700 leading-normal">
-                          Configura el costo de la tarifa plana mensual por 30 días de emisión ilimitada de facturas.
-                        </p>
-                        <div>
-                          <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                            Costo de Renovación Mensual Fijo ($ USD)
-                          </label>
-                          <div className="relative">
-                            <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 text-xs font-bold">$</span>
-                            <input
-                              type="number"
-                              step="0.50"
-                              min="1"
-                              required
-                              value={plansTariffForm.monthlyPlanFee}
-                              onChange={(e) => setPlansTariffForm({ ...plansTariffForm, monthlyPlanFee: e.target.value })}
-                              className="block w-full pl-8 pr-3 py-2 border border-slate-200 rounded-xl text-slate-800 text-xs focus:outline-none focus:border-violet-600 font-black text-base"
-                            />
-                          </div>
-                        </div>
-                      </div>
-
-                    </div>
-
-                    <div className="pt-4 border-t border-slate-100 flex justify-end">
-                      <button
-                        type="submit"
-                        className="bg-violet-600 hover:bg-violet-700 text-white font-extrabold py-2.5 px-6 rounded-xl text-xs uppercase tracking-wider transition-colors shadow-sm active:scale-98 cursor-pointer"
-                      >
-                        Guardar Configuración de Tarifas y Planes
-                      </button>
-                    </div>
-                  </form>
                 </div>
               )}
 

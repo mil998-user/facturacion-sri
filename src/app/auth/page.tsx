@@ -69,12 +69,17 @@ function AuthForm() {
   const [showAdminPass, setShowAdminPass] = useState(false);
 
   useEffect(() => {
-    const tab = searchParams.get("tab") as "login" | "register" | "admin";
-    if (tab && ["login", "register", "admin"].includes(tab)) {
+    const tab = searchParams.get("tab");
+    const plan = searchParams.get("plan");
+    if (tab === "register") {
+      router.replace(plan ? `/registro?plan=${encodeURIComponent(plan)}` : "/registro");
+      return;
+    }
+    if (tab && (tab === "login" || tab === "admin")) {
       setActiveTab(tab);
       setFeedback(null);
     }
-  }, [searchParams]);
+  }, [searchParams, router]);
 
   useEffect(() => {
     fetch("/api/system-config")
@@ -337,11 +342,10 @@ function AuthForm() {
         {/* Contenedor central */}
         <div className="max-w-lg w-full mx-auto my-8">
           <div className="bg-white rounded-2xl border border-zinc-200 p-6 sm:p-8 space-y-6 shadow-2xs">
-            {/* Segmented Control */}
-            <div className="grid grid-cols-3 bg-zinc-100 p-1 rounded-xl gap-1">
+            {/* Segmented Control: Iniciar sesión / Admin */}
+            <div className="grid grid-cols-2 bg-zinc-100 p-1 rounded-xl gap-1">
               {[
                 { id: "login" as const, label: "Iniciar sesión" },
-                { id: "register" as const, label: "Crear cuenta" },
                 { id: "admin" as const, label: "Admin" },
               ].map((t) => (
                 <button
@@ -436,16 +440,12 @@ function AuthForm() {
 
                 <p className="text-center text-xs text-zinc-500 pt-1">
                   ¿Aún no tienes cuenta?{" "}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveTab("register");
-                      setFeedback(null);
-                    }}
-                    className="font-medium text-zinc-950 underline underline-offset-4 hover:text-emerald-700 cursor-pointer"
+                  <Link
+                    href="/registro"
+                    className="font-medium text-zinc-950 underline underline-offset-4 hover:text-emerald-700"
                   >
-                    Registra tu empresa gratis
-                  </button>
+                    Crear cuenta por pasos
+                  </Link>
                 </p>
               </form>
             )}

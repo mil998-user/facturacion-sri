@@ -148,8 +148,6 @@ export async function POST(request: Request) {
       const subscriptionEnds = new Date();
       subscriptionEnds.setDate(subscriptionEnds.getDate() + 30);
 
-      const initialBalance = typeof sysConfig.defaultBalance === "number" ? sysConfig.defaultBalance : 1.0;
-
       const newIssuer = await db.issuer.create({
         data: {
           ruc: cleanRuc,
@@ -163,9 +161,9 @@ export async function POST(request: Request) {
           password: cleanPassword,
           status: "ACTIVE",
           planType: "PAY_PER_INVOICE",
-          planName: "Pago por Factura",
+          planName: String(body.selectedPlanName || "Pago por Factura"),
           monthlyFee: sysConfig.monthlyPlanFee ?? 30.0,
-          balance: initialBalance,
+          balance: 0,
           subscriptionEnds,
           startSecuencial: "000000001",
         },
