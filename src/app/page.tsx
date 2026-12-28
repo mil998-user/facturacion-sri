@@ -3736,47 +3736,48 @@ export default function Home() {
           {!isAdminLoggedIn && issuer && (
             <div 
               onClick={() => {
-                setShowMembershipModal(true);
-                fetchMembershipRequests();
-                fetchBankAccounts(true);
+                setActiveTab("plans_signature");
+                setIsMobileSidebarOpen(false);
               }}
-              className="bg-white border border-[#e8ebf7] hover:border-violet-300 hover:shadow-xs rounded-3xl p-4 mb-3 shadow-2xs relative overflow-hidden cursor-pointer transition-all duration-200 group active:scale-[0.98] select-none"
+              className="bg-white border border-zinc-200 hover:border-zinc-400 hover:shadow-xs rounded-2xl p-3.5 mb-3 shadow-2xs relative overflow-hidden cursor-pointer transition-all duration-200 group active:scale-[0.98] select-none"
             >
-              <div className="flex items-center justify-between text-[10px] font-black text-slate-400 mb-2 uppercase tracking-widest">
-                <div className="flex items-center space-x-2">
-                  {issuer.planType === "MONTHLY" ? (
-                    <><CreditCard className="h-3.5 w-3.5 text-violet-600 group-hover:scale-110 transition-transform" /> <span>Plan Mensual</span></>
+              <div className="flex items-center justify-between text-[10px] font-bold text-zinc-500 mb-2 uppercase tracking-wider">
+                <div className="flex items-center space-x-1.5 min-w-0">
+                  {issuer.planType === "PAY_PER_INVOICE" ? (
+                    <Wallet className="h-3.5 w-3.5 text-emerald-700 shrink-0" />
                   ) : (
-                    <><Wallet className="h-3.5 w-3.5 text-violet-600 group-hover:scale-110 transition-transform" /> <span>Billetera</span></>
+                    <CreditCard className="h-3.5 w-3.5 text-emerald-700 shrink-0" />
                   )}
+                  <span className="truncate">
+                    {issuer.planName || (issuer.planType === "PAY_PER_INVOICE" ? "Pago por Factura" : "Plan Comercial")}
+                  </span>
                 </div>
-                <span className="text-[8px] text-violet-500 font-extrabold normal-case opacity-0 group-hover:opacity-100 transition-opacity">Gestionar ➔</span>
+                <span className="text-[9px] text-emerald-700 font-semibold normal-case shrink-0">Gestionar</span>
               </div>
-              <div className="flex justify-between items-baseline">
-                {issuer.planType === "MONTHLY" ? (
+              <div className="flex justify-between items-baseline gap-2">
+                {issuer.planType === "PAY_PER_INVOICE" ? (
                   <div>
-                    <span className="text-[9px] text-slate-400 block font-bold uppercase tracking-wider">Vence el:</span>
-                    <span className="text-xs font-extrabold text-slate-800">
-                      {(() => {
-                        const d = new Date(issuer.subscriptionEnds);
-                        return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth()+1).padStart(2, "0")}/${d.getFullYear()}`;
-                      })()}
+                    <span className="text-[9px] text-zinc-400 block font-semibold uppercase tracking-wider">Saldo Disponible:</span>
+                    <span className={`text-base font-black tabular-nums ${issuer.balance < (systemConfig?.pricePerInvoice ?? 0.1) ? "text-red-500" : "text-zinc-950"}`}>
+                      ${issuer.balance.toFixed(2)}
                     </span>
                   </div>
                 ) : (
                   <div>
-                    <span className="text-[9px] text-slate-400 block font-bold uppercase tracking-wider">Saldo Disponible:</span>
-                    <span className={`text-base font-black ${issuer.balance < 1.0 ? "text-red-500" : "text-slate-900"}`}>
-                      ${issuer.balance.toFixed(2)}
+                    <span className="text-[9px] text-zinc-400 block font-semibold uppercase tracking-wider">Cupo Disponible:</span>
+                    <span className="text-sm font-black text-emerald-700 tabular-nums">
+                      {issuer.unlimitedInvoices || issuer.planType === "UNLIMITED"
+                        ? "Ilimitado"
+                        : `${issuer.invoiceCredits ?? 0} facturas`}
                     </span>
                   </div>
                 )}
-                <span className={`text-[9px] border rounded-xl px-2.5 py-0.5 font-bold uppercase shrink-0 ${
-                  issuer.planType === "MONTHLY" && new Date(issuer.subscriptionEnds) < new Date()
-                    ? "bg-red-50 text-red-700 border-red-200/60 animate-pulse"
+                <span className={`text-[9px] border rounded-full px-2 py-0.5 font-bold uppercase shrink-0 ${
+                  issuer.planType !== "PAY_PER_INVOICE" && new Date(issuer.subscriptionEnds) < new Date()
+                    ? "bg-red-50 text-red-700 border-red-200/60"
                     : "bg-emerald-50 text-emerald-700 border-emerald-200/60"
                 }`}>
-                  {issuer.planType === "MONTHLY" && new Date(issuer.subscriptionEnds) < new Date() ? "Vencido" : "Activa"}
+                  {issuer.planType !== "PAY_PER_INVOICE" && new Date(issuer.subscriptionEnds) < new Date() ? "Vencido" : "Activa"}
                 </span>
               </div>
             </div>

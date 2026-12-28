@@ -68,6 +68,15 @@ function AuthForm() {
   const [showRegPass, setShowRegPass] = useState(false);
   const [showAdminPass, setShowAdminPass] = useState(false);
 
+  // Recuperación de contraseña (2 pasos)
+  const [forgotStep, setForgotStep] = useState<"none" | "request" | "verify">("none");
+  const [forgotIdentifier, setForgotIdentifier] = useState("");
+  const [forgotChallengeToken, setForgotChallengeToken] = useState("");
+  const [forgotMaskedEmail, setForgotMaskedEmail] = useState("");
+  const [forgotCode, setForgotCode] = useState("");
+  const [forgotNewPassword, setForgotNewPassword] = useState("");
+  const [showForgotPass, setShowForgotPass] = useState(false);
+
   useEffect(() => {
     const tab = searchParams.get("tab");
     const plan = searchParams.get("plan");
@@ -150,6 +159,83 @@ function AuthForm() {
       }
     } catch (err: any) {
       setFeedback({ type: "err", text: "Error al conectar con el servidor: " + err.message });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // 1b. Recuperación de contraseña: Paso 1 (Enviar código de 6 dígitos)
+  const handleRequestReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+    if (!forgotIdentifier.trim()) {
+      setFeedback({ type: "err", text: "Ingresa tu RUC o correo electrónico registrado." });
+      return;
+    }
+    try {
+      setIsSubmitting(true);
+      const res = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ identifier: forgotIdentifier.trim() }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setForgotChallengeToken(data.challengeToken);
+        setForgotMaskedEmail(data.maskedEmail);
+        setForgotStep("verify");
+        setFeedback({
+          type: "ok",
+          text: `Enviamos un código de 6 dígitos a ${data.maskedEmail}. Revisa tu bandeja de entrada o spam.`,
+        });
+      } else {
+        setFeedback({ type: "err", text: data.error || "No se pudo enviar el código de recuperación." });
+      }
+    } catch (err: any) {
+      setFeedback({ type: "err", text: "Error de conexión: " + err.message });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // 1c. Recuperación de contraseña: Paso 2 (Validar código y guardar nueva contraseña)
+  const handleConfirmReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+    if (forgotCode.trim().length !== 6) {
+      setFeedback({ type: "err", text: "Ingresa el código de 6 dígitos." });
+      return;
+    }
+    if (forgotNewPassword.length < 4) {
+      setFeedback({ type: "err", text: "La nueva contraseña debe tener al menos 4 caracteres." });
+      return;
+    }
+    try {
+      setIsSubmitting(true);
+      const res = await fetch("/api/auth/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          challengeToken: forgotChallengeToken,
+          code: forgotCode.trim(),
+          newPassword: forgotNewPassword,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setForgotStep("none");
+        setForgotCode("");
+        setForgotNewPassword("");
+        setLoginForm({ identifier: forgotIdentifier.trim(), password: "" });
+        setFeedback({
+          type: "ok",
+          text: data.message || "Contraseña actualizada correctamente. Ahora inicia sesión.",
+        });
+      } else {
+        setFeedback({ type: "err", text: data.error || "Código incorrecto o expirado." });
+      }
+    } catch (err: any) {
+      setFeedback({ type: "err", text: "Error de conexión: " + err.message });
     } finally {
       setIsSubmitting(false);
     }
@@ -384,8 +470,8 @@ function AuthForm() {
               </div>
             )}
 
-            {/* TAB 1: LOGIN EMISOR / CAJERO */}
-            {activeTab === "login" && (
+            {/* TAB 1: LOGIN EMISOR / CAJERO O RECUPERACIÓN */}
+            {activeTab === "login" && forgotStep === "none" && (
               <form onSubmit={handleLogin} className="space-y-4">
                 <div>
                   <h2 className="text-lg font-semibold text-zinc-950 tracking-tight">Acceso a tu cuenta</h2>
@@ -409,7 +495,20 @@ function AuthForm() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-zinc-700 mb-1.5">Contraseña</label>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-medium text-zinc-700">Contraseña</label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setForgotStep("request");
+                        setForgotIdentifier(loginForm.identifier);
+                        setFeedback(null);
+                      }}
+                      className="text-[11px] font-medium text-zinc-500 hover:text-emerald-700 underline underline-offset-2 cursor-pointer"
+                    >
+                      ¿Olvidaste tu contraseña?
+                    </button>
+                  </div>
                   <div className="relative">
                     <input
                       type={showLoginPass ? "text" : "password"}
@@ -449,6 +548,119 @@ function AuthForm() {
                     <span>Crear cuenta nueva</span>
                     <ArrowRight className="w-4 h-4" />
                   </Link>
+                </div>
+              </form>
+            )}
+
+            {/* RECUPERACIÓN DE CONTRASEÑA - PASO 1 */}
+            {activeTab === "login" && forgotStep === "request" && (
+              <form onSubmit={handleRequestReset} className="space-y-4">
+                <div>
+                  <h2 className="text-lg font-semibold text-zinc-950 tracking-tight">Recuperar contraseña</h2>
+                  <p className="text-xs text-zinc-500 mt-0.5">
+                    Te enviaremos un código de 6 dígitos al correo electrónico registrado en tu cuenta.
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-zinc-700 mb-1.5">RUC o Correo electrónico</label>
+                  <input
+                    type="text"
+                    required
+                    value={forgotIdentifier}
+                    onChange={(e) => setForgotIdentifier(e.target.value)}
+                    placeholder="1104759574001 o correo@empresa.com"
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-zinc-300 bg-white text-sm focus:outline-none focus:border-zinc-950"
+                  />
+                </div>
+
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForgotStep("none");
+                      setFeedback(null);
+                    }}
+                    className="px-4 py-2.5 rounded-xl border border-zinc-300 bg-white hover:bg-zinc-50 text-xs font-semibold text-zinc-700 cursor-pointer"
+                  >
+                    Volver
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="flex-1 py-2.5 px-4 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                  >
+                    <span>{isSubmitting ? "Enviando código..." : "Enviar código al correo"}</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* RECUPERACIÓN DE CONTRASEÑA - PASO 2 */}
+            {activeTab === "login" && forgotStep === "verify" && (
+              <form onSubmit={handleConfirmReset} className="space-y-4">
+                <div>
+                  <h2 className="text-lg font-semibold text-zinc-950 tracking-tight">Ingresa el código recibido</h2>
+                  <p className="text-xs text-zinc-500 mt-0.5">
+                    Enviado a <strong className="text-zinc-900">{forgotMaskedEmail}</strong> (válido por 15 minutos).
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-zinc-700 mb-1.5">Código de 6 dígitos</label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={6}
+                    value={forgotCode}
+                    onChange={(e) => setForgotCode(e.target.value.replace(/\D/g, ""))}
+                    placeholder="123456"
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-zinc-300 bg-white text-center text-base font-mono tracking-[0.35em] focus:outline-none focus:border-zinc-950"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-zinc-700 mb-1.5">Nueva contraseña</label>
+                  <div className="relative">
+                    <input
+                      type={showForgotPass ? "text" : "password"}
+                      required
+                      minLength={4}
+                      value={forgotNewPassword}
+                      onChange={(e) => setForgotNewPassword(e.target.value)}
+                      placeholder="Mínimo 4 caracteres"
+                      className="w-full px-3.5 py-2.5 pr-10 rounded-lg border border-zinc-300 bg-white text-sm focus:outline-none focus:border-zinc-950"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowForgotPass(!showForgotPass)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 cursor-pointer"
+                    >
+                      {showForgotPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForgotStep("request");
+                      setFeedback(null);
+                    }}
+                    className="px-4 py-2.5 rounded-xl border border-zinc-300 bg-white hover:bg-zinc-50 text-xs font-semibold text-zinc-700 cursor-pointer"
+                  >
+                    Reenviar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="flex-1 py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                  >
+                    <span>{isSubmitting ? "Guardando..." : "Guardar nueva contraseña"}</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
                 </div>
               </form>
             )}

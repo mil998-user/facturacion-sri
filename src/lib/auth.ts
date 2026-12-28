@@ -168,3 +168,72 @@ export function isAdminRequest(
   if (session?.role === "SUPERADMIN") return true;
   return verifyAdminPassword(bodyAdminPassword, dbAdminPassword);
 }
+
+export interface ResetChallengePayload {
+  issuerId: number;
+  codeHash: string;
+  passwordFingerprint: string;
+  exp: number;
+}
+
+export function createResetChallengeToken(
+  issuerId: number,
+  code: string,
+  currentStoredPassword: string
+): string {
+  const codeHash = crypto.createHash("sha256").update(`${issuerId}:${code}`).digest("hex");
+  const payload: ResetChallengePayload = {
+    issuerId,
+    codeHash,
+    passwordFingerprint: crypto.createHash("sha256").update(currentStoredPassword).digest("hex").slice(0, 16),
+    exp: Date.now() + 15 * 60 * 1000, // 15 minutos
+  };
+  const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const sig = crypto
+    .createHmac("sha256", getSessionSecret())
+    .update(`reset:${encoded}`)
+    .digest("base64url");
+  return `${encoded}.${sig}`;
+}
+
+export function verifyResetChallengeToken(
+  token: string,
+  code: string,
+  currentStoredPassword: string
+): { valid: boolean; issuerId?: number; reason?: string } {
+  if (!token || !token.includes(".")) return { valid: false, reason: "Token de recuperación inválido." };
+  const [encoded, sig] = token.split(".");
+  if (!encoded || !sig) return { valid: false, reason: "Token de recuperación incompleto." };
+
+  try {
+    const expectedSig = crypto
+      .createHmac("sha256", getSessionSecret())
+      .update(`reset:${encoded}`)
+      .digest("base64url");
+    const a = Buffer.from(sig, "utf8");
+    const b = Buffer.from(expectedSig, "utf8");
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      return { valid: false, reason: "La solicitud de recuperación no es válida." };
+    }
+
+    const parsed = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8")) as ResetChallengePayload;
+    if (!parsed || parsed.exp < Date.now()) {
+      return { valid: false, reason: "El código ha expirado (validez 15 minutos). Solicita uno nuevo." };
+    }
+
+    const expectedFp = crypto.createHash("sha256").update(currentStoredPassword).digest("hex").slice(0, 16);
+    if (parsed.passwordFingerprint !== expectedFp) {
+      return { valid: false, reason: "Este código ya fue utilizado. Inicia sesión con tu nueva contraseña." };
+    }
+
+    const inputCodeHash = crypto.createHash("sha256").update(`${parsed.issuerId}:${code.trim()}`).digest("hex");
+    if (inputCodeHash !== parsed.codeHash) {
+      return { valid: false, reason: "El código de 6 dígitos es incorrecto." };
+    }
+
+    return { valid: true, issuerId: parsed.issuerId };
+  } catch {
+    return { valid: false, reason: "No se pudo verificar el código de recuperación." };
+  }
+}
+
