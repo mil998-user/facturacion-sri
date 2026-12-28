@@ -109,6 +109,14 @@ interface Issuer {
   unlimitedInvoices?: boolean;
   allowMultiEstablishment?: boolean;
   subscriptionEnds: string;
+  signatureInfo?: {
+    status: "OK" | "EXPIRING_SOON" | "EXPIRED" | "MISSING" | "INVALID_PASSWORD";
+    commonName?: string;
+    issuerName?: string;
+    validFrom?: string;
+    validTo?: string;
+    daysRemaining?: number;
+  };
 }
 
 interface Client {
@@ -4109,7 +4117,59 @@ export default function Home() {
           
           {/* TAB: DASHBOARD */}
           {activeTab === "dashboard" && (
-            <div className="space-y-8 animate-fade-in">
+            <div className="space-y-6 md:space-y-8 animate-fade-in">
+              {/* ALERTA AUTOMÁTICA DE VENCIMIENTO DE FIRMA ELECTRÓNICA .P12 */}
+              {issuer?.signatureInfo &&
+                (issuer.signatureInfo.status === "EXPIRED" || issuer.signatureInfo.status === "EXPIRING_SOON") && (
+                  <div
+                    className={`rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs ${
+                      issuer.signatureInfo.status === "EXPIRED"
+                        ? "bg-rose-50 border-rose-200 text-rose-950"
+                        : "bg-amber-50 border-amber-200 text-amber-950"
+                    }`}
+                  >
+                    <div className="flex items-start gap-3">
+                      <div
+                        className={`h-9 w-9 rounded-xl flex items-center justify-center shrink-0 ${
+                          issuer.signatureInfo.status === "EXPIRED"
+                            ? "bg-rose-100 text-rose-700"
+                            : "bg-amber-100 text-amber-700"
+                        }`}
+                      >
+                        <ShieldAlert className="h-5 w-5" />
+                      </div>
+                      <div className="text-xs space-y-0.5">
+                        <p className="font-bold">
+                          {issuer.signatureInfo.status === "EXPIRED"
+                            ? "Tu Firma Electrónica (.p12) ha caducado"
+                            : `Tu Firma Electrónica (.p12) vence en ${issuer.signatureInfo.daysRemaining} días`}
+                        </p>
+                        <p className="text-[11px] opacity-80">
+                          {issuer.signatureInfo.commonName && `${issuer.signatureInfo.commonName} · `}
+                          Vencimiento:{" "}
+                          <strong>
+                            {issuer.signatureInfo.validTo
+                              ? new Date(issuer.signatureInfo.validTo).toLocaleDateString("es-EC", {
+                                  day: "2-digit",
+                                  month: "short",
+                                  year: "numeric",
+                                })
+                              : "—"}
+                          </strong>
+                          . Renuévala para evitar interrupciones al facturar con el SRI.
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("plans_signature")}
+                      className="px-4 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white text-xs font-semibold shrink-0 transition cursor-pointer"
+                    >
+                      Renovar Firma Electrónica
+                    </button>
+                  </div>
+                )}
+
               {/* Filtro Temporal Superior */}
               <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white border border-slate-200 p-4 rounded-2xl shadow-xs">
                 <div>
@@ -6490,6 +6550,58 @@ export default function Home() {
               <h3 className="text-sm font-bold text-slate-800 tracking-tight border-b border-slate-100 pb-3 flex items-center">
                 <Building className="h-4 w-4 mr-2 text-blue-500" /> Información Comercial del Emisor (Ecuador)
               </h3>
+
+              {/* ESTADO DE VIGENCIA DE FIRMA ELECTRÓNICA .P12 */}
+              {issuer.signatureInfo && issuer.signatureInfo.status !== "MISSING" && (
+                <div
+                  className={`rounded-xl border p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ${
+                    issuer.signatureInfo.status === "EXPIRED"
+                      ? "bg-rose-50 border-rose-200 text-rose-900"
+                      : issuer.signatureInfo.status === "EXPIRING_SOON"
+                      ? "bg-amber-50 border-amber-200 text-amber-900"
+                      : issuer.signatureInfo.status === "INVALID_PASSWORD"
+                      ? "bg-amber-50 border-amber-200 text-amber-900"
+                      : "bg-emerald-50/70 border-emerald-200 text-emerald-950"
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5">
+                    <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-bold">
+                        {issuer.signatureInfo.status === "OK" && "Firma Electrónica (.p12) vigente"}
+                        {issuer.signatureInfo.status === "EXPIRING_SOON" &&
+                          `Firma próxima a vencer (${issuer.signatureInfo.daysRemaining} días restantes)`}
+                        {issuer.signatureInfo.status === "EXPIRED" && "Firma Electrónica (.p12) caducada"}
+                        {issuer.signatureInfo.status === "INVALID_PASSWORD" &&
+                          "No se pudo leer la vigencia del archivo .p12 (verifica la clave de la firma)"}
+                      </p>
+                      {issuer.signatureInfo.validTo && (
+                        <p className="text-[11px] opacity-80 mt-0.5">
+                          {issuer.signatureInfo.commonName ? `${issuer.signatureInfo.commonName} · ` : ""}
+                          {issuer.signatureInfo.issuerName ? `${issuer.signatureInfo.issuerName} · ` : ""}
+                          Vence el{" "}
+                          <strong>
+                            {new Date(issuer.signatureInfo.validTo).toLocaleDateString("es-EC", {
+                              day: "2-digit",
+                              month: "long",
+                              year: "numeric",
+                            })}
+                          </strong>
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  {(issuer.signatureInfo.status === "EXPIRED" || issuer.signatureInfo.status === "EXPIRING_SOON") && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("plans_signature")}
+                      className="px-3 py-1.5 rounded-lg bg-zinc-950 text-white text-[11px] font-semibold shrink-0 cursor-pointer"
+                    >
+                      Renovar firma
+                    </button>
+                  )}
+                </div>
+              )}
 
               {/* Logo upload field */}
               <div className="border border-dashed border-slate-200 bg-slate-50/50 rounded-lg p-5">

@@ -37,6 +37,16 @@ export const metadata: Metadata = {
   authors: [{ name: "Lojafac Ecuador" }],
   creator: "Lojafac",
   publisher: "Lojafac",
+  manifest: "/manifest.json",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "Lojafac",
+  },
+  icons: {
+    icon: "/icon-app.svg",
+    apple: "/icon-app.svg",
+  },
   robots: "index, follow",
   openGraph: {
     type: "website",

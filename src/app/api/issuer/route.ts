@@ -8,6 +8,7 @@ import {
   verifyAdminPassword,
   verifyPassword,
 } from "@/lib/auth";
+import { inspectP12Certificate } from "@/lib/p12-info";
 
 /**
  * GET /api/issuer
@@ -72,11 +73,16 @@ export async function GET(request: Request) {
       issuer.startSecuencial = activeStartSecuencial;
     }
 
-    // No retornar datos confidenciales de la firma
+    // Inspeccionar vigencia del certificado .p12 sin exponer claves
+    const signatureInfo = inspectP12Certificate(issuer.firmaElectronica, issuer.codigoSri);
+
+    // No retornar datos confidenciales de la firma ni contraseña
     const safeIssuer = {
       ...issuer,
+      password: "****",
       codigoSri: issuer.codigoSri ? "****" : null,
       firmaElectronica: issuer.firmaElectronica ? "CARGADA" : null,
+      signatureInfo,
     };
 
     return NextResponse.json(safeIssuer);

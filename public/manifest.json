@@ -1,0 +1,19 @@
+{
+  "name": "Lojafac — Facturación Electrónica SRI",
+  "short_name": "Lojafac",
+  "description": "Sistema de facturación electrónica autorizada por el SRI en Ecuador, POS rápido y firmador PDF.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f8f9fa",
+  "theme_color": "#09090b",
+  "lang": "es-EC",
+  "icons": [
+    {
+      "src": "/icon-app.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
