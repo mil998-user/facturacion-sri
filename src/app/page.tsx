@@ -33,6 +33,7 @@ const PdfSignerWorkspace = dynamic(
 const ImportSriInvoicesModal = dynamic(() => import("@/components/ImportSriInvoicesModal"), { ssr: false });
 const AdminCompanyManageModal = dynamic(() => import("@/components/AdminCompanyManageModal"), { ssr: false });
 const ProformasTab = dynamic(() => import("@/components/ProformasTab"), { ssr: false });
+const SriReportsTab = dynamic(() => import("@/components/SriReportsTab"), { ssr: false });
 import {
   FileText,
   Users,
@@ -186,7 +187,7 @@ interface Invoice {
   }>;
 }
 
-type Tab = "dashboard" | "pos" | "billing" | "history" | "proformas" | "clients" | "products" | "emission_points" | "plans_signature" | "pdf_signer" | "settings" | "api_integrations" | "guia" | "admin" | "admin_approvals" | "admin_companies" | "admin_plans" | "admin_branding" | "admin_email_test";
+type Tab = "dashboard" | "pos" | "billing" | "history" | "reports_sri" | "proformas" | "clients" | "products" | "emission_points" | "plans_signature" | "pdf_signer" | "settings" | "api_integrations" | "guia" | "admin" | "admin_approvals" | "admin_companies" | "admin_plans" | "admin_branding" | "admin_email_test";
 
 /**
  * Validador oficial de identificaciones ecuatorianas para evitar rechazos y bloqueos del SRI
@@ -3606,6 +3607,18 @@ export default function Home() {
                 </button>
 
                 <button
+                  onClick={() => { setActiveTab("reports_sri"); setIsMobileSidebarOpen(false); }}
+                  className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold text-left whitespace-nowrap transition-all duration-200 ${
+                    activeTab === "reports_sri"
+                      ? "bg-zinc-900 text-white shadow-xs"
+                      : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950"
+                  }`}
+                >
+                  <Receipt className="h-4.5 w-4.5 shrink-0" />
+                  <span className="truncate">Reportes SRI</span>
+                </button>
+
+                <button
                   onClick={() => { setActiveTab("proformas"); setIsMobileSidebarOpen(false); }}
                   className={`w-full flex items-center space-x-3.5 px-4 py-3 rounded-2xl text-xs font-bold transition-all duration-200 ${
                     activeTab === "proformas"
@@ -3861,6 +3874,7 @@ export default function Home() {
                 {activeTab === "pos" && "Punto de Venta (POS)"}
                 {activeTab === "billing" && "Nueva Factura Electrónica"}
                 {activeTab === "history" && "Historial de Facturas"}
+                {activeTab === "reports_sri" && "Reportes para Declaración SRI"}
                 {activeTab === "proformas" && "Proformas y Cotizaciones"}
                 {activeTab === "clients" && "Directorio de Clientes"}
                 {activeTab === "products" && "Catálogo de Productos"}
@@ -3882,6 +3896,7 @@ export default function Home() {
               {activeTab === "pos" && "Registro rápido de ventas, códigos de barra y cobro express"}
               {activeTab === "billing" && "Crea y emite comprobantes al SRI de forma guiada"}
               {activeTab === "history" && "Descarga RIDES (PDF), XMLs autorizados y consulta estados"}
+              {activeTab === "reports_sri" && "Reportes Semestrales, Mensuales y Anuales listos para Formulario 104, RIMPE y contadores"}
               {activeTab === "proformas" && "Genera cotizaciones en PDF y conviértelas en factura SRI en 1 clic"}
               {activeTab === "clients" && "Administra tus clientes y sus datos de facturación"}
               {activeTab === "products" && "Gestiona códigos, precios e impuestos (IVA)"}
@@ -5437,6 +5452,13 @@ export default function Home() {
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
+                      onClick={() => setActiveTab("reports_sri")}
+                      className="inline-flex items-center text-xs font-bold bg-emerald-700 hover:bg-emerald-800 border border-emerald-700 text-white px-3.5 py-2 rounded-xl transition-all shadow-2xs active:scale-95 cursor-pointer"
+                    >
+                      <Receipt className="h-4 w-4 mr-1.5" /> Declaraciones SRI
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => setShowImportSriModal(true)}
                       className="inline-flex items-center text-xs font-bold bg-zinc-900 hover:bg-zinc-800 border border-zinc-900 text-white px-3.5 py-2 rounded-xl transition-all shadow-2xs active:scale-95 cursor-pointer"
                     >
@@ -5960,6 +5982,15 @@ export default function Home() {
               </div>
 
             </div>
+          )}
+
+          {/* TAB: REPORTES TRIBUTARIOS PARA DECLARACIÓN SRI */}
+          {activeTab === "reports_sri" && issuer && (
+            <SriReportsTab
+              issuerId={issuer.id}
+              emissionPoints={emissionPoints}
+              getApiUrl={getApiUrl}
+            />
           )}
 
           {/* TAB: PROFORMAS / COTIZACIONES */}
