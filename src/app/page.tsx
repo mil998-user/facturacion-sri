@@ -2302,6 +2302,17 @@ export default function Home() {
   };
 
   // --- NUEVA CONFIGURACIÓN DE FACTURACIÓN INTEGRAL (HIGH FIDELITY) ---
+  const EMPTY_BILLING_CLIENT = {
+    id: 0,
+    nombres: "",
+    tipoIdentificacion: "05",
+    identificacion: "",
+    direccion: "",
+    mail: "",
+    celular: "",
+    telefono: "",
+  };
+
   const [billingClient, setBillingClient] = useState<{
     id: number;
     nombres: string;
@@ -2311,16 +2322,7 @@ export default function Home() {
     mail: string;
     celular: string;
     telefono: string;
-  }>({
-    id: 0,
-    nombres: "CONSUMIDOR FINAL",
-    tipoIdentificacion: "07",
-    identificacion: "9999999999999",
-    direccion: "S/N",
-    mail: "cliente@email.com",
-    celular: "0999999999",
-    telefono: "029999999",
-  });
+  }>({ ...EMPTY_BILLING_CLIENT });
 
   const [activeItem, setActiveItem] = useState<{
     productId: string;
@@ -2528,16 +2530,7 @@ export default function Home() {
   };
 
   const handleClearBillingForm = () => {
-    setBillingClient({
-      id: 0,
-      nombres: "CONSUMIDOR FINAL",
-      tipoIdentificacion: "07",
-      identificacion: "9999999999999",
-      direccion: "S/N",
-      mail: "cliente@email.com",
-      celular: "0999999999",
-      telefono: "029999999",
-    });
+    setBillingClient({ ...EMPTY_BILLING_CLIENT });
     setAddedItems([]);
     setBillingPayments([{ formaPago: "01", total: "0" }]);
     setBillingObservaciones("");
@@ -2730,16 +2723,7 @@ export default function Home() {
     }
 
     // Resetear formulario y recargar datos
-    setBillingClient({
-      id: 0,
-      nombres: "CONSUMIDOR FINAL",
-      tipoIdentificacion: "07",
-      identificacion: "9999999999999",
-      direccion: "S/N",
-      mail: "cliente@email.com",
-      celular: "0999999999",
-      telefono: "029999999",
-    });
+    setBillingClient({ ...EMPTY_BILLING_CLIENT });
     setAddedItems([]);
     setBillingPayments([{ formaPago: "01", total: "0" }]);
     setBillingObservaciones("");
@@ -4746,15 +4730,48 @@ export default function Home() {
                         </div>
                       </div>
                       
-                      <a
-                        href={`https://wa.me/${systemConfig?.adminWhatsapp || "593999999999"}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/60 font-bold text-xs py-2.5 px-4.5 rounded-2xl shadow-2xs transition-all flex items-center space-x-1.5 self-start sm:self-auto"
-                      >
-                        <MessageSquare className="h-4 w-4 text-emerald-500 fill-emerald-500" />
-                        <span>Contactar a mi Proveedor</span>
-                      </a>
+                      <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setBillingClient({
+                              id: 0,
+                              nombres: "CONSUMIDOR FINAL",
+                              tipoIdentificacion: "07",
+                              identificacion: "9999999999999",
+                              direccion: "S/N",
+                              mail: "cliente@email.com",
+                              celular: "0999999999",
+                              telefono: "",
+                            })
+                          }
+                          className="bg-zinc-100 hover:bg-zinc-200 text-zinc-700 border border-zinc-200 font-semibold text-xs py-2 px-3 rounded-xl transition-all cursor-pointer"
+                          title="Rellenar datos de Consumidor Final (solo montos hasta $50)"
+                        >
+                          Consumidor Final
+                        </button>
+                        {(billingClient.identificacion || billingClient.nombres) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setBillingClient({ ...EMPTY_BILLING_CLIENT });
+                              setClientSearch("");
+                            }}
+                            className="bg-white hover:bg-zinc-50 text-zinc-500 hover:text-zinc-900 border border-zinc-200 font-semibold text-xs py-2 px-3 rounded-xl transition-all cursor-pointer"
+                          >
+                            Limpiar
+                          </button>
+                        )}
+                        <a
+                          href={`https://wa.me/${systemConfig?.adminWhatsapp || "593999999999"}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/60 font-bold text-xs py-2 px-4 rounded-xl shadow-2xs transition-all flex items-center space-x-1.5"
+                        >
+                          <MessageSquare className="h-4 w-4 text-emerald-500 fill-emerald-500" />
+                          <span>Contactar a mi Proveedor</span>
+                        </a>
+                      </div>
                     </div>
                     
                     <div className="space-y-5">
@@ -4800,7 +4817,7 @@ export default function Home() {
                                         direccion: c.direccion,
                                         mail: c.mail,
                                         celular: c.celular,
-                                        telefono: c.telefono || "029999999",
+                                        telefono: c.telefono || "",
                                       });
                                       setClientSearch("");
                                       setShowClientDropdown(false);
@@ -4841,13 +4858,23 @@ export default function Home() {
                           <div className="relative">
                             <input
                               type="text"
+                              placeholder="Ej. 1104567890 o RUC"
                               value={billingClient.identificacion}
                               onChange={(e) => {
                                 const val = e.target.value;
-                                  setBillingClient({ ...billingClient, identificacion: val });
-                                  if (val.trim().length === 10 || val.trim().length === 13) {
-                                    handleLookupBillingClient(val);
-                                  }
+                                const trimmed = val.trim();
+                                const nextTipo =
+                                  trimmed === "9999999999999"
+                                    ? "07"
+                                    : trimmed.length === 13
+                                    ? "04"
+                                    : trimmed.length === 10
+                                    ? "05"
+                                    : billingClient.tipoIdentificacion;
+                                setBillingClient({ ...billingClient, identificacion: val, tipoIdentificacion: nextTipo });
+                                if (trimmed.length === 10 || trimmed.length === 13) {
+                                  handleLookupBillingClient(val);
+                                }
                               }}
                               className="block w-full px-4 py-3 border border-[#e8ebf7] rounded-2xl text-slate-850 font-bold placeholder-slate-400 focus:outline-none focus:border-violet-600 focus:ring-4 focus:ring-violet-600/5 text-xs bg-[#fdfdfd] shadow-2xs transition-all"
                             />
@@ -4866,6 +4893,7 @@ export default function Home() {
                           </label>
                           <input
                             type="text"
+                            placeholder="Nombres y apellidos o Razón Social"
                             value={billingClient.nombres}
                             onChange={(e) => setBillingClient({ ...billingClient, nombres: e.target.value.toUpperCase() })}
                             className="block w-full px-4 py-3 border border-[#e8ebf7] rounded-2xl text-slate-900 font-extrabold placeholder-slate-400 focus:outline-none focus:border-violet-600 focus:ring-4 focus:ring-violet-600/5 text-xs bg-[#fdfdfd] shadow-2xs transition-all"
@@ -4896,6 +4924,7 @@ export default function Home() {
                           </label>
                           <input
                             type="text"
+                            placeholder="Dirección principal del cliente"
                             value={billingClient.direccion}
                             onChange={(e) => setBillingClient({ ...billingClient, direccion: e.target.value })}
                             className="block w-full px-4 py-3 border border-[#e8ebf7] rounded-2xl text-slate-800 font-semibold placeholder-slate-400 focus:outline-none focus:border-violet-600 focus:ring-4 focus:ring-violet-600/5 text-xs bg-[#fdfdfd] shadow-2xs transition-all"
@@ -4909,6 +4938,7 @@ export default function Home() {
                           </label>
                           <input
                             type="email"
+                            placeholder="correo@ejemplo.com"
                             value={billingClient.mail}
                             onChange={(e) => setBillingClient({ ...billingClient, mail: e.target.value })}
                             className="block w-full px-4 py-3 border border-[#e8ebf7] rounded-2xl text-slate-850 font-semibold placeholder-slate-400 focus:outline-none focus:border-violet-600 focus:ring-4 focus:ring-violet-600/5 text-xs bg-[#fdfdfd] shadow-2xs transition-all"
@@ -4922,6 +4952,7 @@ export default function Home() {
                           </label>
                           <input
                             type="text"
+                            placeholder="0991234567"
                             value={billingClient.celular}
                             onChange={(e) => setBillingClient({ ...billingClient, celular: e.target.value })}
                             className="block w-full px-4 py-3 border border-[#e8ebf7] rounded-2xl text-slate-850 font-semibold placeholder-slate-400 focus:outline-none focus:border-violet-600 focus:ring-4 focus:ring-violet-600/5 text-xs bg-[#fdfdfd] shadow-2xs transition-all"
@@ -4935,6 +4966,7 @@ export default function Home() {
                           </label>
                           <input
                             type="text"
+                            placeholder="Opcional"
                             value={billingClient.telefono}
                             onChange={(e) => setBillingClient({ ...billingClient, telefono: e.target.value })}
                             className="block w-full px-4 py-3 border border-[#e8ebf7] rounded-2xl text-slate-855 font-semibold placeholder-slate-400 focus:outline-none focus:border-violet-600 focus:ring-4 focus:ring-violet-600/5 text-xs bg-[#fdfdfd] shadow-2xs transition-all"
