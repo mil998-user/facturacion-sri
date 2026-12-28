@@ -1,25 +1,16 @@
-# Documentación Técnica - Lojafac Facturación SRI
+# Documentación Técnica — Lojafac SRI (`v2.6.0`)
 
-Bienvenido a la documentación técnica y arquitectónica del sistema **Lojafac Facturación SRI**.
+Bienvenido al índice central de documentación de **Lojafac**, plataforma SaaS de Facturación Electrónica para el SRI de Ecuador. Toda la documentación está sincronizada con la versión **`v2.6.0`**.
 
----
+## Índice de Documentos
 
-## 📁 Índice de Documentación
-
-| Sección | Descripción | Archivo |
-| :--- | :--- | :--- |
-| **Arquitectura** | Visión general del sistema, flujo de emisión y desacoplamiento modular. | [`architecture/overview.md`](./architecture/overview.md) |
-| **Especificaciones SRI** | Normativa técnica del SRI, algoritmo Módulo 11, endpoints SOAP y firma digital. | [`sri/especificaciones_tecnicas.md`](./sri/especificaciones_tecnicas.md) |
-| **Base de Datos** | Diccionario de datos de PostgreSQL (Neon / VPS), modelos Prisma e índices. | [`database/schema_postgres.md`](./database/schema_postgres.md) |
-| **API REST** | Catálogo de endpoints para emisión de facturas, clientes, productos y reportes. | [`api/endpoints.md`](./api/endpoints.md) |
-| **Guías de Despliegue** | Paso a paso para desplegar en Vercel con Neon PostgreSQL y migración a VPS. | [`guides/despliegue_neon_vercel.md`](./guides/despliegue_neon_vercel.md) |
-
----
-
-## 🚀 Tecnologías Principales
-
-* **Base de Datos:** PostgreSQL 16 (Alojada en Neon Serverless / Compatible con VPS propio).
-* **ORM:** Prisma ORM con Connection Pooling.
-* **Firmado Digital:** Firma electrónica `.p12` compatible con estándar XAdES-BES (PKCS#12).
-* **Integración SRI:** Web Services SOAP de Recepción y Autorización en línea (Ambiente 1 Pruebas y 2 Producción).
-* **Motor de RIDE:** Generación de PDF vectorial con código de barras Code128 de 49 dígitos.
+| Documento | Contenido |
+| :--- | :--- |
+| **[Visión General (`overview.md`)](./overview.md)** | Arquitectura funcional, roles (Super Admin, Emisor/Empresa, Cajero), flujo SRI y catálogo completo de módulos. |
+| **[Especificaciones Técnicas (`especificaciones_tecnicas.md`)](./especificaciones_tecnicas.md)** | Stack, seguridad (`scrypt` + cookies `HttpOnly`), generación de RIDE bajo demanda, PKZIP nativo, Cloudinary y PWA. |
+| **[Esquema PostgreSQL (`schema_postgres.md`)](./schema_postgres.md)** | Todos los modelos y relaciones actuales de `prisma/schema.prisma` (13 tablas). |
+| **[API y Endpoints (`endpoints.md`)](./endpoints.md)** | Inventario completo de los endpoints internos, administrativos y API pública `/api/v1/*`. |
+| **[Despliegue VPS Docker/Dokploy (`despliegue_vps.md`)](./despliegue_vps.md)** | Guía de producción en VPS con Docker, Dokploy, PostgreSQL, variables de entorno y verificación de versión. |
+| **[Despliegue Alternativo (`despliegue_neon_vercel.md`)](./despliegue_neon_vercel.md)** | Referencia histórica para despliegues con Neon + Vercel. |
+| **[Respaldo y Migración (`descargar_backup.md`)](./descargar_backup.md)** | Exportación e importación de base de datos desde el panel Admin y scripts SQL. |
+| **[Historial de Cambios (`CHANGELOG.md`)](./CHANGELOG.md)** | Registro cronológico de mejoras y lanzamientos (`v1.5.0` → `v2.6.0`). |

@@ -34,6 +34,7 @@ const ImportSriInvoicesModal = dynamic(() => import("@/components/ImportSriInvoi
 const AdminCompanyManageModal = dynamic(() => import("@/components/AdminCompanyManageModal"), { ssr: false });
 const ProformasTab = dynamic(() => import("@/components/ProformasTab"), { ssr: false });
 const SriReportsTab = dynamic(() => import("@/components/SriReportsTab"), { ssr: false });
+const PosTab = dynamic(() => import("@/components/PosTab"), { ssr: false });
 import {
   FileText,
   Users,
@@ -2123,12 +2124,14 @@ export default function Home() {
     message: string;
   }>({ type: null, message: "" });
 
-  const openPOSNewClientModal = () => {
+  const openPOSNewClientModal = (prefill?: { identificacion?: string; nombres?: string }) => {
+    const preIdent = prefill?.identificacion?.trim() || "";
+    const autoTipo = preIdent.length === 13 ? "04" : "05";
     setClientForm({
       id: "",
-      nombres: "",
-      tipoIdentificacion: "05",
-      identificacion: "",
+      nombres: prefill?.nombres?.trim().toUpperCase() || "",
+      tipoIdentificacion: autoTipo,
+      identificacion: preIdent,
       direccion: "",
       mail: "",
       celular: "",
@@ -2947,12 +2950,8 @@ export default function Home() {
     }
   };
 
-  // --- PUNTO DE VENTA (POS) ORIGINAL ---
-  const [posCart, setPOSCart] = useState<Array<{ product: Product; cantidad: number; isDynamic?: boolean }>>([]);
-  const [posCategory, setPosCategory] = useState<string>("TODOS");
-  const [mobilePosView, setMobilePosView] = useState<"products" | "cart">("products");
-  const [barcodeQuery, setBarcodeQuery] = useState("");
-  const [posCashReceived, setPosCashReceived] = useState("");
+  // --- PUNTO DE VENTA (POS) ---
+  const [posCart, setPOSCart] = useState<Array<{ product: Product; cantidad: number; descuento?: number; isDynamic?: boolean }>>([]);
   const [lookingUpClient, setLookingUpClient] = useState(false);
 
   const addToPOSCart = (product: Product) => {
@@ -2964,22 +2963,8 @@ export default function Home() {
         )
       );
     } else {
-      setPOSCart([...posCart, { product, cantidad: 1 }]);
+      setPOSCart([...posCart, { product, cantidad: 1, descuento: 0 }]);
     }
-  };
-
-  const updateCartQty = (pId: number, change: number) => {
-    setPOSCart(
-      posCart
-        .map((item) => {
-          if (item.product.id === pId) {
-            const newQty = item.cantidad + change;
-            return { ...item, cantidad: newQty };
-          }
-          return item;
-        })
-        .filter((item) => item.cantidad > 0)
-    );
   };
 
   const calculatePOSTotals = () => {
@@ -2987,7 +2972,9 @@ export default function Home() {
     let subIva = 0;
     let valIva = 0;
     posCart.forEach((item) => {
-      const base = item.product.precio * item.cantidad;
+      const bruto = item.product.precio * item.cantidad;
+      const desc = Math.min(bruto, Math.max(0, Number(item.descuento) || 0));
+      const base = Math.max(0, bruto - desc);
       if (item.product.iva === 0) {
         sub0 += base;
       } else {
@@ -2998,11 +2985,17 @@ export default function Home() {
     return { subtotal0: sub0, subtotalIva: subIva, valorIva: valIva, total: sub0 + subIva + valIva };
   };
 
-  const handlePOSCheckout = async (quickClientRuc?: string) => {
+  const handlePOSCheckout = async (
+    options?: string | { quickClientRuc?: string; formaPago?: string; clientId?: string }
+  ) => {
+    const quickClientRuc = typeof options === "string" ? options : options?.quickClientRuc;
+    const chosenFormaPago = (typeof options === "object" && options?.formaPago) || "01";
+    const explicitClientId = typeof options === "object" ? options?.clientId : undefined;
+
     let targetClientId: number | null = null;
     
     if (quickClientRuc) {
-      // ⚡ Rápido: Consumidor Final o similar
+      // Rápido: Consumidor Final o similar
       let clientObj = clients.find((c) => c.identificacion === quickClientRuc);
       if (!clientObj) {
         // Crear consumidor final dinámicamente si no existe
@@ -3027,11 +3020,12 @@ export default function Home() {
       }
       targetClientId = clientObj!.id;
     } else {
-      if (!invoiceForm.clientId) {
+      const chosenClientId = explicitClientId || invoiceForm.clientId;
+      if (!chosenClientId) {
         alert("Por favor seleccione un cliente de la lista para proceder.");
         return;
       }
-      targetClientId = parseInt(invoiceForm.clientId, 10);
+      targetClientId = parseInt(chosenClientId, 10);
     }
 
     if (posCart.length === 0) {
@@ -3061,6 +3055,7 @@ export default function Home() {
 
     // Adaptar para productos dinámicos o estáticos
     const itemsPayload = posCart.map((item) => {
+      const itemDiscount = Number(item.descuento) > 0 ? String(Number(item.descuento).toFixed(2)) : "0";
       if (item.isDynamic) {
         return {
           productId: "dynamic",
@@ -3069,13 +3064,13 @@ export default function Home() {
           precio: item.product.precio,
           iva: item.product.iva,
           cantidad: String(item.cantidad),
-          descuento: "0",
+          descuento: itemDiscount,
         };
       }
       return {
         productId: String(item.product.id),
         cantidad: String(item.cantidad),
-        descuento: "0",
+        descuento: itemDiscount,
       };
     });
 
@@ -3083,7 +3078,7 @@ export default function Home() {
       method: "POST",
       body: JSON.stringify({
         clientId: String(targetClientId),
-        formaPago: "01",
+        formaPago: chosenFormaPago,
         items: itemsPayload,
         emissionPointId: selectedEmissionPointId || operatorEmissionPoint?.id,
       }),
@@ -3127,43 +3122,10 @@ export default function Home() {
 
     // Limpiar caja
     setPOSCart([]);
-    setPosCashReceived("");
     fetchInvoices();
     fetchDashboardInvoices();
     fetchEmissionPoints();
     fetchIssuer(); // Recargar billetera/saldo
-  };
-
-  const handleBarcodeSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!barcodeQuery) return;
-    const prod = products.find((p) => p.codigoPrincipal === barcodeQuery.trim());
-    if (prod) {
-      addToPOSCart(prod);
-      setBarcodeQuery("");
-    } else {
-      alert(`Producto con código de barras "${barcodeQuery}" no encontrado.`);
-    }
-  };
-
-  // --- OBTENER CATEGORÍAS DISPONIBLES EN POS ---
-  const getProductCategories = () => {
-    const categories = new Set<string>();
-    products.forEach((p) => {
-      if (p.descripcion && p.descripcion.startsWith("CAT:")) {
-        categories.add(p.descripcion.replace("CAT:", "").trim().toUpperCase());
-      }
-    });
-    return ["TODOS", ...Array.from(categories)];
-  };
-
-  const getFilteredPOSProducts = () => {
-    if (posCategory === "TODOS") return products;
-    return products.filter(
-      (p) =>
-        p.descripcion &&
-        p.descripcion.replace("CAT:", "").trim().toUpperCase() === posCategory
-    );
   };
 
   // --- CÁLCULO DE FILTRADO TEMPORAL ---
@@ -4184,304 +4146,23 @@ export default function Home() {
 
           {/* TAB: PUNTO DE VENTA (POS) */}
           {activeTab === "pos" && (
-            <div className="space-y-3 lg:space-y-0 animate-fade-in">
-              {/* Switcher móvil Productos / Ticket de Caja */}
-              <div className="lg:hidden grid grid-cols-2 gap-2 bg-white border border-zinc-200 p-1.5 rounded-2xl shadow-2xs">
-                <button
-                  type="button"
-                  onClick={() => setMobilePosView("products")}
-                  className={`py-2.5 px-3 rounded-xl text-xs font-bold transition cursor-pointer ${
-                    mobilePosView === "products"
-                      ? "bg-zinc-900 text-white shadow-xs"
-                      : "text-zinc-600 hover:bg-zinc-50"
-                  }`}
-                >
-                  Productos ({getFilteredPOSProducts().length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMobilePosView("cart")}
-                  className={`py-2.5 px-3 rounded-xl text-xs font-bold transition cursor-pointer flex items-center justify-center gap-1.5 ${
-                    mobilePosView === "cart"
-                      ? "bg-emerald-700 text-white shadow-xs"
-                      : posCart.length > 0
-                      ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
-                      : "text-zinc-600 hover:bg-zinc-50"
-                  }`}
-                >
-                  <ShoppingCart className="h-3.5 w-3.5" />
-                  <span>
-                    Caja ({posCart.reduce((acc, i) => acc + i.cantidad, 0)}) · $
-                    {posCart.reduce((acc, i) => acc + i.product.precio * i.cantidad * (1 + (i.product.iva || 0) / 100), 0).toFixed(2)}
-                  </span>
-                </button>
-              </div>
-
-              <div className="h-auto lg:h-[calc(100vh-180px)] grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-8 overflow-y-auto lg:overflow-y-visible">
-              {/* Product Shelf Grid */}
-              <div className={`col-span-1 lg:col-span-2 ${mobilePosView === "products" ? "flex" : "hidden lg:flex"} flex-col justify-between min-h-[420px] lg:h-full bg-white border border-slate-200 rounded-xl shadow-sm p-4 sm:p-6`}>
-                <div className="space-y-4 flex-1 overflow-y-auto">
-                  
-                  {/* Selector / Indicador de Punto de Emisión SRI */}
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 bg-slate-50 border border-slate-200/80 rounded-2xl">
-                    <div className="flex items-center space-x-2">
-                      <div className="h-7 w-7 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center shrink-0">
-                        <Store className="h-4 w-4" />
-                      </div>
-                      <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Punto de Emisión SRI:</span>
-                      {userRole === "ADMIN" ? (
-                        <select
-                          value={selectedEmissionPointId || ""}
-                          onChange={(e) => setSelectedEmissionPointId(parseInt(e.target.value, 10))}
-                          className="px-2.5 py-1 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:border-blue-600 cursor-pointer shadow-2xs"
-                        >
-                          {emissionPoints.map((ep) => (
-                            <option key={ep.id} value={ep.id}>
-                              {ep.establecimiento}-{ep.puntoEmision} | {ep.nombre} {!ep.activo ? "(Inactivo)" : ""}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <span className="px-2.5 py-1 bg-blue-50 border border-blue-200 rounded-xl font-mono text-xs font-bold text-blue-800">
-                          {operatorEmissionPoint?.establecimiento || "001"}-{operatorEmissionPoint?.puntoEmision || "001"} ({operatorEmissionPoint?.nombre || "Caja Asignada"})
-                        </span>
-                      )}
-                    </div>
-                    <span className="text-[10px] text-slate-400 font-medium">
-                      Secuencial individual por caja
-                    </span>
-                  </div>
-
-                  {/* Category filters */}
-                  <div className="flex space-x-2 overflow-x-auto pb-1">
-                    {getProductCategories().map((cat) => (
-                      <button
-                        key={cat}
-                        onClick={() => setPosCategory(cat)}
-                        className={`text-xs font-bold rounded-lg px-3 py-1.5 border transition-colors shrink-0 uppercase ${
-                          posCategory === cat
-                            ? "bg-slate-800 border-slate-800 text-white"
-                            : "bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
-                        }`}
-                      >
-                        {cat}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* Barcode Search box */}
-                  <form onSubmit={handleBarcodeSearch} className="flex flex-col sm:flex-row gap-2">
-                    <div className="relative flex-1">
-                      <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                        <Barcode className="h-4 w-4 text-slate-400" />
-                      </div>
-                      <input
-                        type="text"
-                        placeholder="Escriba o escanee código de barras..."
-                        value={barcodeQuery}
-                        onChange={(e) => setBarcodeQuery(e.target.value)}
-                        className="block w-full pl-10 pr-3 py-2.5 sm:py-2 border border-slate-200 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-600 text-sm transition-colors"
-                      />
-                    </div>
-                    <div className="flex gap-2">
-                      <button
-                        type="submit"
-                        className="flex-1 sm:flex-none bg-slate-800 hover:bg-slate-900 text-white font-semibold text-xs px-4 py-2.5 sm:py-2 rounded-lg transition-colors cursor-pointer"
-                      >
-                        Búsqueda
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setShowPOSFreeProductModal(true)}
-                        className="flex-1 sm:flex-none bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs px-4 py-2.5 sm:py-2 rounded-lg transition-colors flex items-center justify-center cursor-pointer"
-                      >
-                        <Plus className="h-4 w-4 mr-1" /> Producto Rápido
-                      </button>
-                    </div>
-                  </form>
-
-                  {/* Products card grid */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                    {getFilteredPOSProducts().map((prod) => (
-                      <button
-                        key={prod.id}
-                        onClick={() => addToPOSCart(prod)}
-                        className="bg-white border border-slate-200 hover:border-blue-300 rounded-xl p-4 text-left transition-all hover:scale-[1.01] active:scale-[0.99] shadow-sm flex flex-col justify-between h-36"
-                      >
-                        <div>
-                          <span className="text-[9px] font-bold text-blue-600 uppercase tracking-wider block bg-blue-50/50 border border-blue-100 rounded px-1.5 py-0.5 w-max">
-                            {prod.codigoPrincipal}
-                          </span>
-                          <h4 className="text-xs font-bold text-slate-800 mt-2 truncate w-full uppercase">{prod.nombre}</h4>
-                          <p className="text-[10px] text-slate-400 line-clamp-2 mt-1">{prod.descripcion || "N/A"}</p>
-                        </div>
-                        <div className="flex justify-between items-center mt-2 w-full">
-                          <span className="text-xs text-slate-400 font-medium">IVA: {prod.iva}%</span>
-                          <span className="text-sm font-black text-slate-800">${prod.precio.toFixed(2)}</span>
-                        </div>
-                      </button>
-                    ))}
-                    {products.length === 0 && (
-                      <div className="col-span-3 text-center py-20 text-slate-400 text-xs">
-                        No hay productos registrados en el catálogo. Vaya a la pestaña "Productos" para agregar.
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Cart sidebar & checkout controls */}
-              <div className={`col-span-1 bg-white border border-slate-200 rounded-xl shadow-sm p-4 sm:p-6 ${mobilePosView === "cart" ? "flex" : "hidden lg:flex"} flex-col justify-between min-h-[460px] lg:h-full`}>
-                <div className="flex-1 overflow-y-auto space-y-4">
-                  <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                    <h3 className="text-sm font-bold text-slate-800 tracking-tight flex items-center">
-                      <ShoppingCart className="h-4 w-4 mr-2 text-blue-600" /> Ticket de Caja
-                    </h3>
-                    <button
-                      onClick={() => setPOSCart([])}
-                      className="text-xs text-red-500 hover:underline font-semibold"
-                    >
-                      Limpiar
-                    </button>
-                  </div>
-
-                  {/* Cart items list */}
-                  <div className="space-y-3 divide-y divide-slate-50">
-                    {posCart.map((item) => (
-                      <div key={item.product.id} className="pt-3 flex justify-between items-center gap-3">
-                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                          {item.product.imagen ? (
-                            <img src={item.product.imagen} alt={item.product.nombre} className="h-8 w-8 rounded-lg object-cover border border-slate-100 bg-slate-50 flex-shrink-0" />
-                          ) : (
-                            <div className="h-8 w-8 rounded-lg border border-slate-100 bg-slate-50/50 flex items-center justify-center text-slate-400 flex-shrink-0">
-                              <ImageIcon className="h-3.5 w-3.5" />
-                            </div>
-                          )}
-                          <div className="min-w-0">
-                            <p className="text-xs font-bold text-slate-700 truncate uppercase">{item.product.nombre}</p>
-                            <p className="text-[10px] text-slate-400 font-medium">${item.product.precio.toFixed(2)} c/u</p>
-                          </div>
-                        </div>
-                        
-                        <div className="flex items-center space-x-2.5 ml-4">
-                          <button
-                            onClick={() => updateCartQty(item.product.id, -1)}
-                            className="h-5 w-5 border border-slate-200 hover:bg-slate-100 rounded flex items-center justify-center text-slate-600 transition-colors"
-                          >
-                            <Minus className="h-3 w-3" />
-                          </button>
-                          <span className="text-xs font-bold text-slate-700 w-4 text-center">{item.cantidad}</span>
-                          <button
-                            onClick={() => updateCartQty(item.product.id, 1)}
-                            className="h-5 w-5 border border-slate-200 hover:bg-slate-100 rounded flex items-center justify-center text-slate-600 transition-colors"
-                          >
-                            <Plus className="h-3 w-3" />
-                          </button>
-                        </div>
-
-                        <span className="text-xs font-black text-slate-800 w-16 text-right">
-                          ${(item.product.precio * item.cantidad).toFixed(2)}
-                        </span>
-                      </div>
-                    ))}
-                    {posCart.length === 0 && (
-                      <div className="py-20 text-center text-slate-400 text-xs">
-                        Agregue productos haciendo clic en ellos o escaneando su código de barras.
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Subtotals & Payments */}
-                <div className="border-t border-slate-100 pt-4 mt-4 space-y-4">
-                  <div className="space-y-2">
-                    <div className="flex justify-between text-xs text-slate-400">
-                      <span>Subtotal 0%</span>
-                      <span className="font-semibold text-slate-700">${calculatePOSTotals().subtotal0.toFixed(2)}</span>
-                    </div>
-                    <div className="flex justify-between text-xs text-slate-400">
-                      <span>Subtotal Grabado IVA</span>
-                      <span className="font-semibold text-slate-700">${calculatePOSTotals().subtotalIva.toFixed(2)}</span>
-                    </div>
-                    <div className="flex justify-between text-xs text-slate-400">
-                      <span>IVA Cobrado</span>
-                      <span className="font-semibold text-slate-700">${calculatePOSTotals().valorIva.toFixed(2)}</span>
-                    </div>
-                    <div className="flex justify-between text-sm font-black border-t border-slate-50 pt-2 text-slate-800">
-                      <span>TOTAL A PAGAR</span>
-                      <span className="text-base text-blue-600">${calculatePOSTotals().total.toFixed(2)}</span>
-                    </div>
-                  </div>
-
-                  {/* Cash Change Calculator */}
-                  <div className="space-y-2">
-                    <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                      Efectivo Recibido
-                    </label>
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        placeholder="$0.00"
-                        value={posCashReceived}
-                        onChange={(e) => setPosCashReceived(e.target.value)}
-                        className="block w-full px-3 py-1.5 border border-slate-200 rounded-lg text-slate-800 font-bold focus:outline-none focus:border-blue-600 text-sm transition-colors"
-                      />
-                      {parseFloat(posCashReceived) > calculatePOSTotals().total && (
-                        <div className="bg-green-50 border border-green-200 text-green-700 px-3 rounded-lg flex items-center shrink-0 text-xs font-bold font-mono">
-                          Cambio: ${(parseFloat(posCashReceived) - calculatePOSTotals().total).toFixed(2)}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Client selector (optional for POS) */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider">
-                        Cliente Asignado
-                      </label>
-                      <button
-                        type="button"
-                        onClick={openPOSNewClientModal}
-                        className="text-[10px] text-blue-600 hover:text-blue-800 font-extrabold flex items-center space-x-1 cursor-pointer transition-colors"
-                        title="Crear y asignar un nuevo cliente"
-                      >
-                        <UserPlus className="h-3 w-3 mr-0.5" />
-                        <span>+ Nuevo Cliente</span>
-                      </button>
-                    </div>
-                    <select
-                      value={invoiceForm.clientId}
-                      onChange={(e) => setInvoiceForm({ ...invoiceForm, clientId: e.target.value })}
-                      className="block w-full px-3 py-2 border border-slate-200 rounded-xl text-slate-800 text-xs font-semibold focus:outline-none focus:border-blue-600 bg-white shadow-2xs cursor-pointer"
-                    >
-                      <option value="">-- Consumidor Final Express --</option>
-                      {clients.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.identificacion} - {c.nombres}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3 mt-2">
-                    <button
-                      onClick={() => handlePOSCheckout("9999999999999")}
-                      className="w-full bg-slate-800 hover:bg-slate-900 text-white font-bold py-2.5 px-2 rounded-lg text-xs tracking-tight shadow-sm transition-colors flex items-center justify-center"
-                    >
-                      ⚡ Consumidor Final
-                    </button>
-                    <button
-                      onClick={() => handlePOSCheckout()}
-                      className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 px-2 rounded-lg text-xs tracking-tight shadow-sm transition-colors flex items-center justify-center"
-                    >
-                      Facturar Seleccionado
-                    </button>
-                  </div>
-                </div>
-              </div>
-              </div>
-            </div>
+            <PosTab
+              issuerKey={issuer?.ruc || String(issuer?.id || "default")}
+              products={products}
+              clients={clients}
+              posCart={posCart}
+              setPOSCart={setPOSCart}
+              selectedClientId={invoiceForm.clientId}
+              onSelectClientId={(clientId) => setInvoiceForm({ ...invoiceForm, clientId })}
+              userRole={userRole}
+              emissionPoints={emissionPoints}
+              selectedEmissionPointId={selectedEmissionPointId}
+              onSelectEmissionPointId={setSelectedEmissionPointId}
+              operatorEmissionPoint={operatorEmissionPoint}
+              onOpenNewClient={openPOSNewClientModal}
+              onOpenFreeProduct={() => setShowPOSFreeProductModal(true)}
+              onCheckout={handlePOSCheckout}
+            />
           )}
 
           {/* TAB: EMITIR FACTURA (BILLING) */}
