@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { getMasterAdminPassword, isAdminRequest } from "@/lib/auth";
 
 /**
  * GET /api/system-config
@@ -120,13 +121,9 @@ export async function POST(request: Request) {
       cloudinaryFolder,
     } = body;
 
-    // Verificar contraseña actual para permitir cambios
+    // Verificar contraseña actual o sesión de administrador
     const config = await db.systemConfig.findFirst();
-    const MASTER_PASSWORD = "1104759574.1998";
-    const currentPassword = config ? config.adminPassword : MASTER_PASSWORD;
-    const inputPass = (adminPassword || "").trim();
-
-    const isValid = inputPass === MASTER_PASSWORD || inputPass === currentPassword;
+    const isValid = isAdminRequest(request, adminPassword, config?.adminPassword || getMasterAdminPassword());
 
     if (!isValid) {
       return NextResponse.json({ error: "Contraseña de administrador incorrecta." }, { status: 401 });

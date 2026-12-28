@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { isAdminRequest } from "@/lib/auth";
 
 /**
  * Divide un script SQL en sentencias individuales respetando comillas simples ('...') y comentarios (-- ...)
@@ -93,16 +94,9 @@ export async function POST(request: Request) {
       sqlContent = String(body.sql || "");
     }
 
-    // Verificar autenticación de administrador
+    // Verificar autenticación de administrador (cookie HttpOnly o contraseña)
     const sysConfig = await db.systemConfig.findFirst();
-    const MASTER_PASSWORD = "1104759574.1998";
-    const currentPassword = sysConfig ? sysConfig.adminPassword : MASTER_PASSWORD;
-    const isAdminHeader = request.headers.get("x-admin-auth") === "true";
-
-    const isValid =
-      adminPassword === MASTER_PASSWORD ||
-      adminPassword === currentPassword ||
-      (isAdminHeader && adminPassword.length > 0 && adminPassword === currentPassword);
+    const isValid = isAdminRequest(request, adminPassword, sysConfig?.adminPassword);
 
     if (!isValid) {
       return NextResponse.json({ error: "Contraseña de administrador incorrecta." }, { status: 401 });

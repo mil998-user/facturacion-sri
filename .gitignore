@@ -31,6 +31,9 @@ legacy_php/
 scratch/
 test_*.js
 export_pg_dump.js
+clientes_guibis_*.json
+migracion_guibis_*.json
+descargar_xmls_*.js
 *.tmp*
 
 # misc

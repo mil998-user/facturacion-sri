@@ -1,5 +1,13 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import {
+  attachSessionCookie,
+  getMasterAdminPassword,
+  hashPassword,
+  isAdminRequest,
+  verifyAdminPassword,
+  verifyPassword,
+} from "@/lib/auth";
 
 /**
  * GET /api/issuer
@@ -135,10 +143,10 @@ export async function POST(request: Request) {
       if (!sysConfig) {
         sysConfig = await db.systemConfig.create({
           data: {
-            adminPassword: "1104759574.1998",
+            adminPassword: getMasterAdminPassword(),
             adminWhatsapp: "593999999999",
             bankAccounts: "Banco Pichincha - Ahorros: 2200123456 (Beneficiario: Lojafac)",
-            defaultBalance: 1.0,
+            defaultBalance: 0,
             pricePerInvoice: 0.10,
             monthlyPlanFee: 30.0,
           },
@@ -158,7 +166,7 @@ export async function POST(request: Request) {
           direccion: derivedDireccion,
           email: cleanEmail,
           celular: derivedCelular,
-          password: cleanPassword,
+          password: hashPassword(cleanPassword),
           status: "ACTIVE",
           planType: "PAY_PER_INVOICE",
           planName: String(body.selectedPlanName || "Pago por Factura"),
@@ -186,7 +194,8 @@ export async function POST(request: Request) {
         password: "****",
       };
 
-      return NextResponse.json({ success: true, issuer: safeIssuer });
+      const res = NextResponse.json({ success: true, issuer: safeIssuer });
+      return attachSessionCookie(res, { role: "ISSUER", issuerId: newIssuer.id });
     }
 
     // --- ACCIÓN: INICIO DE SESIÓN DE EMISOR O CAJERO DELEGADO ---
@@ -208,7 +217,14 @@ export async function POST(request: Request) {
         },
       });
 
-      if (issuer && issuer.password === password) {
+      const issuerCheck = issuer ? verifyPassword(password, issuer.password) : { valid: false, needsRehash: false };
+      if (issuer && issuerCheck.valid) {
+        if (issuerCheck.needsRehash) {
+          await db.issuer.update({
+            where: { id: issuer.id },
+            data: { password: hashPassword(password) },
+          }).catch(() => {});
+        }
         const safeIssuer = {
           ...issuer,
           codigoSri: issuer.codigoSri ? "****" : null,
@@ -216,11 +232,12 @@ export async function POST(request: Request) {
           password: "****",
         };
 
-        return NextResponse.json({
+        const res = NextResponse.json({
           success: true,
           role: "ADMIN",
           issuer: safeIssuer,
         });
+        return attachSessionCookie(res, { role: "ISSUER", issuerId: issuer.id });
       }
 
       // 2. Si no es el dueño, verificar si es un Punto de Emisión (Cajero Delegado)
@@ -237,8 +254,15 @@ export async function POST(request: Request) {
         if (!emissionPoint.activo) {
           return NextResponse.json({ error: "Este punto de emisión se encuentra inactivo o deshabilitado." }, { status: 403 });
         }
-        if (emissionPoint.password !== password) {
+        const epCheck = verifyPassword(password, emissionPoint.password);
+        if (!epCheck.valid) {
           return NextResponse.json({ error: "Contraseña incorrecta para este punto de emisión." }, { status: 400 });
+        }
+        if (epCheck.needsRehash) {
+          await db.emissionPoint.update({
+            where: { id: emissionPoint.id },
+            data: { password: hashPassword(password) },
+          }).catch(() => {});
         }
 
         const safeIssuer = {
@@ -248,7 +272,7 @@ export async function POST(request: Request) {
           password: "****",
         };
 
-        return NextResponse.json({
+        const res = NextResponse.json({
           success: true,
           role: "OPERATOR",
           issuer: safeIssuer,
@@ -261,6 +285,11 @@ export async function POST(request: Request) {
             secuencialInicio: emissionPoint.secuencialInicio,
           }
         });
+        return attachSessionCookie(res, {
+          role: "OPERATOR",
+          issuerId: emissionPoint.issuer.id,
+          emissionPointId: emissionPoint.id,
+        });
       }
 
       return NextResponse.json({ error: "RUC, Correo, Usuario de Caja o contraseña incorrectos." }, { status: 400 });
@@ -269,48 +298,33 @@ export async function POST(request: Request) {
     // --- ACCIÓN: LOGIN DE ADMINISTRADOR GENERAL ---
     if (action === "admin-login") {
       const { adminPassword } = body;
-      const MASTER_PASSWORD = "1104759574.1998";
       let sysConfig = await db.systemConfig.findFirst();
       if (!sysConfig) {
         sysConfig = await db.systemConfig.create({
           data: {
-            adminPassword: MASTER_PASSWORD,
+            adminPassword: getMasterAdminPassword(),
             adminWhatsapp: "593999999999",
-            bankAccounts: "Banco Pichincha - Ahorros: 2200123456 (Beneficiario: FácilSRI)",
-            defaultBalance: 5.0,
+            bankAccounts: "Banco Pichincha - Ahorros: 2200123456 (Beneficiario: Lojafac)",
+            defaultBalance: 0,
           },
         });
       }
 
-      const inputPass = (adminPassword || "").trim();
-      const isValid = inputPass === MASTER_PASSWORD || (sysConfig && sysConfig.adminPassword === inputPass);
+      const isValid = verifyAdminPassword(adminPassword, sysConfig?.adminPassword);
 
       if (!isValid) {
         return NextResponse.json({ error: "Contraseña de administrador incorrecta." }, { status: 401 });
       }
 
-      // Auto-actualizar en la base de datos si la contraseña almacenada estaba desactualizada
-      if (sysConfig && sysConfig.adminPassword !== MASTER_PASSWORD && inputPass === MASTER_PASSWORD) {
-        try {
-          await db.systemConfig.update({
-            where: { id: sysConfig.id },
-            data: { adminPassword: MASTER_PASSWORD },
-          });
-        } catch (updateErr) {
-          console.error("Auto-sync adminPassword error:", updateErr);
-        }
-      }
-
-      return NextResponse.json({ success: true, admin: true });
+      const res = NextResponse.json({ success: true, admin: true });
+      return attachSessionCookie(res, { role: "SUPERADMIN" });
     }
 
     // --- ACCIÓN: LISTADO DE EMPRESAS (PARA ADMIN) ---
     if (action === "list") {
       const { adminPassword } = body;
-      const MASTER_PASSWORD = "1104759574.1998";
       const sysConfig = await db.systemConfig.findFirst();
-      const inputPass = (adminPassword || "").trim();
-      const isValid = inputPass === MASTER_PASSWORD || (sysConfig && sysConfig.adminPassword === inputPass);
+      const isValid = isAdminRequest(request, adminPassword, sysConfig?.adminPassword);
 
       if (!isValid) {
         return NextResponse.json({ error: "Acceso no autorizado para el listado administrativo." }, { status: 401 });
@@ -349,10 +363,8 @@ export async function POST(request: Request) {
         applyAnnualSignature, // Aplicar directamente Firma Electrónica + 1 Año
       } = body;
 
-      const MASTER_PASSWORD = "1104759574.1998";
       const sysConfig = await db.systemConfig.findFirst();
-      const inputPass = (adminPassword || "").trim();
-      const isValid = inputPass === MASTER_PASSWORD || (sysConfig && sysConfig.adminPassword === inputPass);
+      const isValid = isAdminRequest(request, adminPassword, sysConfig?.adminPassword);
 
       if (!isValid) {
         return NextResponse.json({ error: "Acceso no autorizado." }, { status: 401 });

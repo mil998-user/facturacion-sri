@@ -1538,6 +1538,7 @@ export default function Home() {
   };
 
   const handleLogout = () => {
+    fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
     sessionStorage.removeItem("admin_impersonating");
     setIsImpersonating(false);
     localStorage.removeItem("activeIssuerId");
