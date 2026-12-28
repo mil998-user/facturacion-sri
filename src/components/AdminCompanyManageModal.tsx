@@ -208,8 +208,8 @@ export default function AdminCompanyManageModal({
   const availablePayPerInvoiceCount = Math.floor((company.balance || 0) / Math.max(pricePerInv, 0.01));
 
   return (
-    <div className="fixed inset-0 z-50 bg-zinc-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white border border-zinc-200 rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-50 bg-zinc-950/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
+      <div className="bg-white border border-zinc-200 rounded-2xl shadow-2xl max-w-2xl w-full max-h-[92dvh] flex flex-col overflow-hidden">
         {/* Header */}
         <div className="px-6 py-4 border-b border-zinc-200 bg-zinc-50/80 flex items-start justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
