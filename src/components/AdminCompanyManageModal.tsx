@@ -11,7 +11,6 @@ import {
   Calendar,
   Infinity as InfinityIcon,
   Store,
-  Sparkles,
   FileSignature,
   Plus,
   Loader2,
@@ -325,7 +324,7 @@ export default function AdminCompanyManageModal({
           <div className="rounded-xl border border-zinc-200 p-4 space-y-3">
             <div className="flex items-center justify-between">
               <h4 className="text-xs font-bold text-zinc-900 flex items-center gap-1.5">
-                <Sparkles className="h-3.5 w-3.5 text-emerald-700" />
+                <Layers className="h-3.5 w-3.5 text-emerald-700" />
                 Asignar o Cambiar Plan Comercial
               </h4>
               {loadingPlans && <Loader2 className="h-3.5 w-3.5 animate-spin text-zinc-400" />}

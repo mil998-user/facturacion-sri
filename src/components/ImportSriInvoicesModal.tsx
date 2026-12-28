@@ -10,7 +10,6 @@ import {
   XCircle,
   Loader2,
   ClipboardList,
-  Sparkles,
   ShieldCheck,
   RefreshCw,
   Users,
@@ -644,7 +643,7 @@ export default function ImportSriInvoicesModal({
                 <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 space-y-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <Sparkles className="h-4 w-4 text-emerald-700" />
+                      <CheckCircle2 className="h-4 w-4 text-emerald-700" />
                       <span className="text-sm font-bold text-zinc-950">Paquete listo para sincronizar</span>
                     </div>
                     <span className="text-[11px] font-mono text-zinc-500">RUC {issuer.ruc}</span>
@@ -692,7 +691,7 @@ export default function ImportSriInvoicesModal({
                 <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 space-y-2">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <Sparkles className="h-4 w-4 text-emerald-700" />
+                      <CheckCircle2 className="h-4 w-4 text-emerald-700" />
                       <span className="text-sm font-bold text-zinc-950 tabular-nums">
                         {detectedRecords.length}{" "}
                         {detectedRecords.length === 1 ? "factura detectada" : "facturas detectadas"}

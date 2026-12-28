@@ -15,7 +15,6 @@ import {
   Loader2,
   MessageCircle,
   ShieldCheck,
-  Sparkles,
 } from "lucide-react";
 
 interface PlanItem {
@@ -425,7 +424,7 @@ function RegisterWizard() {
               <div className="rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3 flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 flex items-center gap-1">
-                    <Sparkles className="h-3 w-3 text-emerald-700" /> Plan elegido
+                    <CheckCircle2 className="h-3 w-3 text-emerald-700" /> Plan elegido
                   </span>
                   <p className="text-sm font-bold text-zinc-950 truncate">
                     {selectedPlanTitle} · <span className="text-emerald-700 tabular-nums">{selectedPlanPriceLabel}</span>

@@ -31,7 +31,6 @@ import {
   Search,
   ShoppingCart,
   Barcode,
-  Sparkles,
   Play,
   Lock,
   LogOut,
@@ -3547,7 +3546,7 @@ export default function Home() {
                       : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950"
                   }`}
                 >
-                  <Sparkles className="h-4.5 w-4.5" />
+                  <Tag className="h-4.5 w-4.5" />
                   <span>Productos</span>
                 </button>
 
@@ -3933,7 +3932,7 @@ export default function Home() {
                               ? "bg-amber-500 text-white"
                               : "bg-emerald-600 text-white"
                           }`}>
-                            <Sparkles className="h-3.5 w-3.5" />
+                            <Receipt className="h-3.5 w-3.5" />
                           </div>
                           <div>
                             <div className="flex items-center space-x-1.5 leading-none">
@@ -7365,7 +7364,7 @@ export default function Home() {
                             </div>
                           ) : (
                             <div className="h-14 w-14 border border-dashed border-slate-300 rounded-xl flex items-center justify-center text-slate-400 shrink-0">
-                              <Sparkles className="h-5 w-5" />
+                              <ImageIcon className="h-5 w-5" />
                             </div>
                           )}
                           <label className="flex-1 cursor-pointer">
@@ -7753,7 +7752,7 @@ export default function Home() {
               <div className="bg-white border border-slate-200/80 rounded-3xl p-6 sm:p-8 shadow-xs">
                 <div className="flex items-center space-x-3 mb-6 pb-4 border-b border-slate-100">
                   <div className="h-9 w-9 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center">
-                    <Sparkles className="h-5 w-5" />
+                    <Layers className="h-5 w-5" />
                   </div>
                   <div>
                     <h3 className="text-base font-bold text-slate-900">Enviar Correo de Prueba en Tiempo Real</h3>
@@ -8008,7 +8007,7 @@ export default function Home() {
                       onClick={handleGenerateApiKey}
                       className="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs rounded-2xl shadow-md transition-all active:scale-95 cursor-pointer inline-flex items-center space-x-2"
                     >
-                      {loadingApiKey ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                      {loadingApiKey ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Key className="h-4 w-4" />}
                       <span>Generar mi API Key de Facturación</span>
                     </button>
                   </div>
@@ -9150,7 +9149,7 @@ curl -X GET "${originUrl}/api/v1/emission-points" \\
               <div className="bg-white border border-slate-200/80 rounded-3xl p-6 sm:p-8 shadow-xs space-y-6">
                 <div className="flex items-center space-x-3 pb-4 border-b border-slate-100">
                   <div className="h-10 w-10 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center">
-                    <Sparkles className="h-5 w-5" />
+                    <CheckCircle2 className="h-5 w-5" />
                   </div>
                   <div>
                     <h3 className="text-base font-bold text-slate-900">Sandbox / Probador de Emisión en Vivo</h3>
@@ -11868,7 +11867,7 @@ curl -X GET "${originUrl}/api/v1/emission-points" \\
                     </div>
                   ) : (
                     <div className="h-16 w-16 border border-dashed border-slate-300 rounded-xl flex items-center justify-center text-slate-400 shrink-0">
-                      <Sparkles className="h-6 w-6" />
+                      <ImageIcon className="h-6 w-6" />
                     </div>
                   )}
                   <label className="flex-1 cursor-pointer">
