@@ -5844,59 +5844,119 @@ export default function Home() {
                   </table>
                 </div>
 
-                {/* BARRA DE PAGINACIÓN */}
-                {historyPagination.totalPages > 1 && (
-                  <div className="px-6 py-3 border-t border-slate-200 bg-slate-50/50 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-                    <span className="text-slate-500 text-[11px] font-medium">
-                      Página <strong>{historyPagination.page}</strong> de <strong>{historyPagination.totalPages}</strong> ({historyPagination.total} registros en total)
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={historyPagination.page <= 1}
-                        onClick={() => {
-                          const newP = historyPagination.page - 1;
-                          setHistoryPage(newP);
-                          fetchInvoices(newP);
-                        }}
-                        className="px-3 py-1.5 border border-slate-200 rounded-lg text-slate-600 hover:bg-white disabled:opacity-40 text-xs font-semibold"
-                      >
-                        &lt; Anterior
-                      </button>
-                      
-                      {Array.from({ length: historyPagination.totalPages }, (_, i) => i + 1).map((pNum) => (
-                        <button
-                          key={pNum}
-                          type="button"
-                          onClick={() => {
-                            setHistoryPage(pNum);
-                            fetchInvoices(pNum);
-                          }}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
-                            pNum === historyPagination.page
-                              ? "bg-blue-600 text-white border-blue-600"
-                              : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
-                          }`}
-                        >
-                          {pNum}
-                        </button>
-                      ))}
+                {/* BARRA DE PAGINACIÓN INTELIGENTE */}
+                {historyPagination.totalPages > 1 && (() => {
+                  const current = historyPagination.page;
+                  const totalPages = historyPagination.totalPages;
+                  const limit = historyPagination.limit || 15;
+                  const startIdx = (current - 1) * limit + 1;
+                  const endIdx = Math.min(current * limit, historyPagination.total);
 
-                      <button
-                        type="button"
-                        disabled={historyPagination.page >= historyPagination.totalPages}
-                        onClick={() => {
-                          const newP = historyPagination.page + 1;
-                          setHistoryPage(newP);
-                          fetchInvoices(newP);
-                        }}
-                        className="px-3 py-1.5 border border-slate-200 rounded-lg text-slate-600 hover:bg-white disabled:opacity-40 text-xs font-semibold"
-                      >
-                        Siguiente &gt;
-                      </button>
+                  // Ventana compacta con elipsis (máx 7 elementos)
+                  const pages: Array<number | "ellipsis-left" | "ellipsis-right"> = [];
+                  if (totalPages <= 7) {
+                    for (let i = 1; i <= totalPages; i++) pages.push(i);
+                  } else {
+                    pages.push(1);
+                    if (current > 3) pages.push("ellipsis-left");
+                    const winStart = Math.max(2, current - 1);
+                    const winEnd = Math.min(totalPages - 1, current + 1);
+                    for (let i = winStart; i <= winEnd; i++) pages.push(i);
+                    if (current < totalPages - 2) pages.push("ellipsis-right");
+                    pages.push(totalPages);
+                  }
+
+                  const goToPage = (target: number) => {
+                    const clamped = Math.max(1, Math.min(totalPages, target));
+                    if (clamped === current) return;
+                    setHistoryPage(clamped);
+                    fetchInvoices(clamped);
+                  };
+
+                  return (
+                    <div className="px-4 sm:px-6 py-3.5 border-t border-zinc-200 bg-zinc-50/70 flex flex-col lg:flex-row items-center justify-between gap-3 text-xs">
+                      <span className="text-zinc-500 text-xs font-medium whitespace-nowrap tabular-nums">
+                        Mostrando <strong className="text-zinc-900">{startIdx}–{endIdx}</strong> de{" "}
+                        <strong className="text-zinc-900">{historyPagination.total.toLocaleString("es-EC")}</strong> comprobantes
+                      </span>
+
+                      <div className="flex flex-wrap items-center justify-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={current <= 1}
+                          onClick={() => goToPage(current - 1)}
+                          className="px-3 py-1.5 border border-zinc-200 bg-white rounded-lg text-zinc-700 hover:bg-zinc-100 disabled:opacity-40 text-xs font-semibold transition cursor-pointer whitespace-nowrap"
+                        >
+                          ‹ Anterior
+                        </button>
+
+                        {/* Indicador compacto en móvil */}
+                        <span className="sm:hidden px-2.5 py-1.5 text-xs font-bold text-zinc-800 tabular-nums">
+                          {current} / {totalPages}
+                        </span>
+
+                        {/* Números con elipsis en tablet/escritorio */}
+                        <div className="hidden sm:flex items-center gap-1">
+                          {pages.map((item) =>
+                            typeof item === "number" ? (
+                              <button
+                                key={item}
+                                type="button"
+                                onClick={() => goToPage(item)}
+                                className={`min-w-[34px] px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer tabular-nums ${
+                                  item === current
+                                    ? "bg-zinc-900 text-white border-zinc-900 shadow-2xs"
+                                    : "bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-100"
+                                }`}
+                              >
+                                {item}
+                              </button>
+                            ) : (
+                              <span key={item} className="px-1.5 text-zinc-400 font-bold select-none">
+                                …
+                              </span>
+                            )
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={current >= totalPages}
+                          onClick={() => goToPage(current + 1)}
+                          className="px-3 py-1.5 border border-zinc-200 bg-white rounded-lg text-zinc-700 hover:bg-zinc-100 disabled:opacity-40 text-xs font-semibold transition cursor-pointer whitespace-nowrap"
+                        >
+                          Siguiente ›
+                        </button>
+
+                        {/* Salto rápido a página específica */}
+                        {totalPages > 7 && (
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              const input = e.currentTarget.elements.namedItem("jumpPage") as HTMLInputElement | null;
+                              const val = parseInt(input?.value || "", 10);
+                              if (!isNaN(val)) {
+                                goToPage(val);
+                                if (input) input.value = "";
+                              }
+                            }}
+                            className="hidden md:flex items-center gap-1.5 ml-2 pl-2 border-l border-zinc-200"
+                          >
+                            <span className="text-[11px] text-zinc-500 whitespace-nowrap">Ir a:</span>
+                            <input
+                              name="jumpPage"
+                              type="number"
+                              min={1}
+                              max={totalPages}
+                              placeholder={String(current)}
+                              className="w-14 px-2 py-1 rounded-lg border border-zinc-300 bg-white text-center text-xs font-mono text-zinc-900 focus:outline-none focus:border-zinc-900"
+                            />
+                          </form>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
               </div>
 
             </div>
