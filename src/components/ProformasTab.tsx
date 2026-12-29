@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   FileText,
   Plus,
@@ -12,6 +12,8 @@ import {
   Loader2,
   CheckCircle2,
   Search,
+  UserCheck,
+  Package,
 } from "lucide-react";
 
 export interface ProformaItemRecord {
@@ -99,6 +101,59 @@ export default function ProformasTab({
     iva: "15",
   });
 
+  // Buscador inteligente de clientes en el modal
+  const [clientQuery, setClientQuery] = useState("");
+  const [clientDropdownOpen, setClientDropdownOpen] = useState(false);
+  const [highlightedClientIdx, setHighlightedClientIdx] = useState(0);
+  const [loadedClientLabel, setLoadedClientLabel] = useState<string | null>(null);
+  const clientBoxRef = useRef<HTMLDivElement>(null);
+
+  // Buscador inteligente de productos del catálogo en el modal
+  const [productQuery, setProductQuery] = useState("");
+  const [productDropdownOpen, setProductDropdownOpen] = useState(false);
+  const [highlightedProductIdx, setHighlightedProductIdx] = useState(0);
+  const productBoxRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (clientBoxRef.current && !clientBoxRef.current.contains(e.target as Node)) {
+        setClientDropdownOpen(false);
+      }
+      if (productBoxRef.current && !productBoxRef.current.contains(e.target as Node)) {
+        setProductDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, []);
+
+  const filteredModalClients = useMemo(() => {
+    const q = clientQuery.trim().toLowerCase();
+    const list = clients.filter((c) => c.identificacion !== "9999999999999");
+    if (!q) return list.slice(0, 8);
+    return list
+      .filter(
+        (c) =>
+          c.identificacion.toLowerCase().includes(q) ||
+          c.nombres.toLowerCase().includes(q) ||
+          (c.mail || "").toLowerCase().includes(q) ||
+          (c.celular || "").toLowerCase().includes(q)
+      )
+      .slice(0, 10);
+  }, [clients, clientQuery]);
+
+  const filteredModalProducts = useMemo(() => {
+    const q = productQuery.trim().toLowerCase();
+    if (!q) return products.slice(0, 8);
+    return products
+      .filter(
+        (p) =>
+          p.nombre.toLowerCase().includes(q) ||
+          p.codigoPrincipal.toLowerCase().includes(q)
+      )
+      .slice(0, 10);
+  }, [products, productQuery]);
+
   const fetchProformas = async () => {
     try {
       setLoading(true);
@@ -128,10 +183,26 @@ export default function ProformasTab({
       identificacion: found.identificacion,
       nombres: found.nombres,
       tipoIdentificacion: found.tipoIdentificacion,
-      direccion: found.direccion,
-      mail: found.mail,
-      celular: found.celular,
+      direccion: found.direccion || "",
+      mail: found.mail || "",
+      celular: found.celular || "",
     });
+    setLoadedClientLabel(`${found.identificacion} — ${found.nombres}`);
+    setClientQuery("");
+    setClientDropdownOpen(false);
+  };
+
+  const handleClearClientForm = () => {
+    setClientForm({
+      identificacion: "",
+      nombres: "",
+      tipoIdentificacion: "05",
+      direccion: "",
+      mail: "",
+      celular: "",
+    });
+    setLoadedClientLabel(null);
+    setClientQuery("");
   };
 
   const handleSelectExistingProduct = (prodIdStr: string) => {
@@ -147,6 +218,66 @@ export default function ProformasTab({
       precio: String(found.precio),
       iva: String(found.iva),
     });
+    setProductQuery("");
+    setProductDropdownOpen(false);
+  };
+
+  const handleClientSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!clientDropdownOpen) {
+      if (e.key === "ArrowDown" || e.key === "Enter") {
+        e.preventDefault();
+        setClientDropdownOpen(true);
+      }
+      return;
+    }
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setHighlightedClientIdx((prev) =>
+        filteredModalClients.length === 0 ? 0 : (prev + 1) % filteredModalClients.length
+      );
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setHighlightedClientIdx((prev) =>
+        filteredModalClients.length === 0
+          ? 0
+          : (prev - 1 + filteredModalClients.length) % filteredModalClients.length
+      );
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const target = filteredModalClients[highlightedClientIdx];
+      if (target) handleSelectExistingClient(String(target.id));
+    } else if (e.key === "Escape") {
+      setClientDropdownOpen(false);
+    }
+  };
+
+  const handleProductSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!productDropdownOpen) {
+      if (e.key === "ArrowDown" || e.key === "Enter") {
+        e.preventDefault();
+        setProductDropdownOpen(true);
+      }
+      return;
+    }
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setHighlightedProductIdx((prev) =>
+        filteredModalProducts.length === 0 ? 0 : (prev + 1) % filteredModalProducts.length
+      );
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setHighlightedProductIdx((prev) =>
+        filteredModalProducts.length === 0
+          ? 0
+          : (prev - 1 + filteredModalProducts.length) % filteredModalProducts.length
+      );
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const target = filteredModalProducts[highlightedProductIdx];
+      if (target) handleSelectExistingProduct(String(target.id));
+    } else if (e.key === "Escape") {
+      setProductDropdownOpen(false);
+    }
   };
 
   const handleAddDraftItem = () => {
@@ -207,7 +338,8 @@ export default function ProformasTab({
       const data = await res.json();
       if (res.ok && data.success) {
         setShowCreateModal(false);
-        setClientForm({ identificacion: "", nombres: "", tipoIdentificacion: "05", direccion: "", mail: "", celular: "" });
+        handleClearClientForm();
+        setProductQuery("");
         setDraftItems([]);
         setObservaciones("");
         fetchProformas();
@@ -469,122 +601,320 @@ export default function ProformasTab({
       {showCreateModal && (
         <div className="fixed inset-0 z-50 bg-zinc-950/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
           <div className="bg-white border border-zinc-200 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[92dvh] flex flex-col overflow-hidden">
-            <div className="px-6 py-4 border-b border-zinc-200 bg-zinc-50/70 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-zinc-950">Nueva Proforma / Cotización</h3>
+            <div className="px-5 sm:px-6 py-4 border-b border-zinc-200 bg-zinc-50/70 flex items-center justify-between shrink-0">
+              <div>
+                <h3 className="text-sm font-bold text-zinc-950">Nueva Proforma / Cotización</h3>
+                <p className="text-[11px] text-zinc-500 mt-0.5">
+                  Busca un cliente existente o ingresa los datos manualmente
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => setShowCreateModal(false)}
-                className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900 cursor-pointer"
+                className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900 hover:bg-zinc-100 cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <form onSubmit={handleCreateProforma} className="p-6 overflow-y-auto space-y-5 flex-1">
-              {/* Cliente */}
-              <div className="space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-zinc-900">1. Datos del Cliente</span>
-                  <select
-                    onChange={(e) => handleSelectExistingClient(e.target.value)}
-                    defaultValue=""
-                    className="rounded-lg border border-zinc-300 px-2.5 py-1.5 text-xs text-zinc-700 bg-white"
-                  >
-                    <option value="">Cargar cliente existente...</option>
-                    {clients.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.identificacion} — {c.nombres}
-                      </option>
-                    ))}
-                  </select>
+            <form
+              onSubmit={handleCreateProforma}
+              className="p-5 sm:p-6 overflow-y-auto overflow-x-hidden space-y-5 flex-1 min-w-0"
+            >
+              {/* 1. Datos del Cliente */}
+              <div className="space-y-3 min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-zinc-950 uppercase tracking-wider">
+                    1. Datos del Cliente
+                  </span>
+                  {(loadedClientLabel || clientForm.identificacion || clientForm.nombres) && (
+                    <button
+                      type="button"
+                      onClick={handleClearClientForm}
+                      className="text-[11px] font-semibold text-zinc-500 hover:text-zinc-900 flex items-center gap-1 cursor-pointer"
+                    >
+                      <X className="h-3 w-3" /> Limpiar datos
+                    </button>
+                  )}
                 </div>
 
+                {/* Buscador inteligente de clientes */}
+                <div ref={clientBoxRef} className="relative min-w-0">
+                  <Search className="h-4 w-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={clientQuery}
+                    onFocus={() => {
+                      setClientDropdownOpen(true);
+                      setHighlightedClientIdx(0);
+                    }}
+                    onChange={(e) => {
+                      setClientQuery(e.target.value);
+                      setClientDropdownOpen(true);
+                      setHighlightedClientIdx(0);
+                    }}
+                    onKeyDown={handleClientSearchKeyDown}
+                    placeholder="Buscar cliente existente por cédula, RUC, nombre, correo o celular..."
+                    className="w-full pl-9 pr-8 py-2.5 rounded-xl border border-zinc-300 bg-zinc-50/50 focus:bg-white text-xs text-zinc-900 placeholder-zinc-400 focus:outline-none focus:border-zinc-950 transition"
+                  />
+                  {clientQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setClientQuery("")}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+
+                  {clientDropdownOpen && (
+                    <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-zinc-200 rounded-xl shadow-xl z-30 max-h-56 overflow-y-auto py-1">
+                      {filteredModalClients.length > 0 ? (
+                        filteredModalClients.map((c, idx) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onMouseEnter={() => setHighlightedClientIdx(idx)}
+                            onClick={() => handleSelectExistingClient(String(c.id))}
+                            className={`w-full px-3 py-2 text-left flex items-center justify-between gap-2 cursor-pointer transition ${
+                              idx === highlightedClientIdx
+                                ? "bg-zinc-950 text-white"
+                                : "hover:bg-zinc-50 text-zinc-900"
+                            }`}
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-bold truncate uppercase">{c.nombres}</p>
+                              <p
+                                className={`text-[11px] font-mono truncate ${
+                                  idx === highlightedClientIdx ? "text-zinc-300" : "text-zinc-500"
+                                }`}
+                              >
+                                {c.identificacion}
+                                {c.celular ? ` · ${c.celular}` : ""}
+                                {c.mail ? ` · ${c.mail}` : ""}
+                              </p>
+                            </div>
+                          </button>
+                        ))
+                      ) : (
+                        <div className="px-3 py-3 text-center text-xs text-zinc-500">
+                          No se encontró &quot;{clientQuery}&quot;. Puedes escribir los datos abajo directamente.
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {loadedClientLabel && (
+                  <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold min-w-0">
+                    <UserCheck className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">Cliente cargado: {loadedClientLabel}</span>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <input
-                    type="text"
-                    required
-                    placeholder="Cédula o RUC *"
-                    value={clientForm.identificacion}
-                    onChange={(e) =>
-                      setClientForm({
-                        ...clientForm,
-                        identificacion: e.target.value,
-                        tipoIdentificacion: e.target.value.trim().length === 13 ? "04" : "05",
-                      })
-                    }
-                    className="rounded-lg border border-zinc-300 px-3 py-2 text-xs font-mono"
-                  />
-                  <input
-                    type="text"
-                    required
-                    placeholder="Nombres o Razón Social *"
-                    value={clientForm.nombres}
-                    onChange={(e) => setClientForm({ ...clientForm, nombres: e.target.value.toUpperCase() })}
-                    className="rounded-lg border border-zinc-300 px-3 py-2 text-xs"
-                  />
-                  <input
-                    type="email"
-                    placeholder="Correo electrónico"
-                    value={clientForm.mail}
-                    onChange={(e) => setClientForm({ ...clientForm, mail: e.target.value })}
-                    className="rounded-lg border border-zinc-300 px-3 py-2 text-xs"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Celular / WhatsApp"
-                    value={clientForm.celular}
-                    onChange={(e) => setClientForm({ ...clientForm, celular: e.target.value })}
-                    className="rounded-lg border border-zinc-300 px-3 py-2 text-xs font-mono"
-                  />
+                  <div>
+                    <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                      Cédula o RUC *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Ej. 1102368972001"
+                      value={clientForm.identificacion}
+                      onChange={(e) => {
+                        setLoadedClientLabel(null);
+                        setClientForm({
+                          ...clientForm,
+                          identificacion: e.target.value,
+                          tipoIdentificacion: e.target.value.trim().length === 13 ? "04" : "05",
+                        });
+                      }}
+                      className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs font-mono focus:outline-none focus:border-zinc-950"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                      Nombres o Razón Social *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Nombre completo o empresa"
+                      value={clientForm.nombres}
+                      onChange={(e) => {
+                        setLoadedClientLabel(null);
+                        setClientForm({ ...clientForm, nombres: e.target.value.toUpperCase() });
+                      }}
+                      className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs focus:outline-none focus:border-zinc-950"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                      Correo electrónico
+                    </label>
+                    <input
+                      type="email"
+                      placeholder="cliente@correo.com"
+                      value={clientForm.mail}
+                      onChange={(e) => setClientForm({ ...clientForm, mail: e.target.value })}
+                      className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs focus:outline-none focus:border-zinc-950"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                      Celular / WhatsApp
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="0999999999"
+                      value={clientForm.celular}
+                      onChange={(e) => setClientForm({ ...clientForm, celular: e.target.value })}
+                      className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs font-mono focus:outline-none focus:border-zinc-950"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                      Dirección (Opcional)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Ciudad / Calle principal"
+                      value={clientForm.direccion}
+                      onChange={(e) => setClientForm({ ...clientForm, direccion: e.target.value })}
+                      className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs focus:outline-none focus:border-zinc-950"
+                    />
+                  </div>
                 </div>
               </div>
 
-              {/* Ítems */}
-              <div className="space-y-3 border-t border-zinc-200 pt-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-zinc-900">2. Productos o Servicios</span>
-                  <select
-                    value={itemInput.productId}
-                    onChange={(e) => handleSelectExistingProduct(e.target.value)}
-                    className="rounded-lg border border-zinc-300 px-2.5 py-1.5 text-xs text-zinc-700 bg-white"
-                  >
-                    <option value="">Seleccionar del catálogo...</option>
-                    {products.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.nombre} (${p.precio.toFixed(2)})
-                      </option>
-                    ))}
-                  </select>
+              {/* 2. Productos o Servicios */}
+              <div className="space-y-3 border-t border-zinc-200 pt-4 min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-zinc-950 uppercase tracking-wider">
+                    2. Productos o Servicios
+                  </span>
+                  <span className="text-[11px] text-zinc-400">
+                    {products.length} en catálogo
+                  </span>
                 </div>
+
+                {/* Buscador de productos del catálogo */}
+                {products.length > 0 && (
+                  <div ref={productBoxRef} className="relative min-w-0">
+                    <Package className="h-4 w-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={productQuery}
+                      onFocus={() => {
+                        setProductDropdownOpen(true);
+                        setHighlightedProductIdx(0);
+                      }}
+                      onChange={(e) => {
+                        setProductQuery(e.target.value);
+                        setProductDropdownOpen(true);
+                        setHighlightedProductIdx(0);
+                      }}
+                      onKeyDown={handleProductSearchKeyDown}
+                      placeholder="Buscar producto del catálogo por nombre o código..."
+                      className="w-full pl-9 pr-8 py-2 rounded-xl border border-zinc-300 bg-zinc-50/50 focus:bg-white text-xs text-zinc-900 placeholder-zinc-400 focus:outline-none focus:border-zinc-950 transition"
+                    />
+                    {productQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setProductQuery("")}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 cursor-pointer"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+
+                    {productDropdownOpen && (
+                      <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-zinc-200 rounded-xl shadow-xl z-30 max-h-52 overflow-y-auto py-1">
+                        {filteredModalProducts.length > 0 ? (
+                          filteredModalProducts.map((p, idx) => (
+                            <button
+                              key={p.id}
+                              type="button"
+                              onMouseEnter={() => setHighlightedProductIdx(idx)}
+                              onClick={() => handleSelectExistingProduct(String(p.id))}
+                              className={`w-full px-3 py-2 text-left flex items-center justify-between gap-2 cursor-pointer transition ${
+                                idx === highlightedProductIdx
+                                  ? "bg-zinc-950 text-white"
+                                  : "hover:bg-zinc-50 text-zinc-900"
+                              }`}
+                            >
+                              <div className="min-w-0 flex-1">
+                                <p className="text-xs font-bold truncate uppercase">{p.nombre}</p>
+                                <p
+                                  className={`text-[11px] font-mono truncate ${
+                                    idx === highlightedProductIdx ? "text-zinc-300" : "text-zinc-500"
+                                  }`}
+                                >
+                                  {p.codigoPrincipal} · IVA {p.iva}%
+                                </p>
+                              </div>
+                              <span
+                                className={`text-xs font-mono font-bold tabular-nums shrink-0 ${
+                                  idx === highlightedProductIdx ? "text-emerald-400" : "text-zinc-900"
+                                }`}
+                              >
+                                ${p.precio.toFixed(2)}
+                              </span>
+                            </button>
+                          ))
+                        ) : (
+                          <div className="px-3 py-3 text-center text-xs text-zinc-500">
+                            Sin coincidencias. Escribe el ítem manualmente abajo.
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 <div className="grid grid-cols-2 sm:grid-cols-12 gap-2">
                   <input
                     type="text"
-                    placeholder="Descripción del servicio/producto"
+                    placeholder="Descripción del servicio o producto"
                     value={itemInput.nombre}
                     onChange={(e) => setItemInput({ ...itemInput, nombre: e.target.value })}
-                    className="col-span-2 sm:col-span-5 rounded-lg border border-zinc-300 px-3 py-2 text-xs"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleAddDraftItem();
+                      }
+                    }}
+                    className="col-span-2 sm:col-span-5 rounded-xl border border-zinc-300 px-3 py-2 text-xs focus:outline-none focus:border-zinc-950"
                   />
                   <input
                     type="number"
                     step="any"
+                    min="0.01"
                     placeholder="Cant."
                     value={itemInput.cantidad}
                     onChange={(e) => setItemInput({ ...itemInput, cantidad: e.target.value })}
-                    className="sm:col-span-2 rounded-lg border border-zinc-300 px-2.5 py-2 text-xs text-center font-mono"
+                    className="sm:col-span-2 rounded-xl border border-zinc-300 px-2.5 py-2 text-xs text-center font-mono focus:outline-none focus:border-zinc-950"
                   />
                   <input
                     type="number"
                     step="any"
+                    min="0"
                     placeholder="Precio $"
                     value={itemInput.precio}
                     onChange={(e) => setItemInput({ ...itemInput, precio: e.target.value })}
-                    className="sm:col-span-2 rounded-lg border border-zinc-300 px-2.5 py-2 text-xs text-right font-mono"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleAddDraftItem();
+                      }
+                    }}
+                    className="sm:col-span-2 rounded-xl border border-zinc-300 px-2.5 py-2 text-xs text-right font-mono focus:outline-none focus:border-zinc-950"
                   />
                   <select
                     value={itemInput.iva}
                     onChange={(e) => setItemInput({ ...itemInput, iva: e.target.value })}
-                    className="sm:col-span-2 rounded-lg border border-zinc-300 px-2 py-2 text-xs bg-white"
+                    className="sm:col-span-2 rounded-xl border border-zinc-300 px-2 py-2 text-xs bg-white focus:outline-none focus:border-zinc-950"
                   >
                     <option value="15">15%</option>
                     <option value="0">0%</option>
@@ -593,7 +923,7 @@ export default function ProformasTab({
                   <button
                     type="button"
                     onClick={handleAddDraftItem}
-                    className="col-span-2 sm:col-span-1 rounded-lg bg-zinc-950 hover:bg-zinc-800 text-white py-2 flex items-center justify-center cursor-pointer"
+                    className="col-span-2 sm:col-span-1 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white py-2 flex items-center justify-center cursor-pointer"
                     title="Agregar ítem"
                   >
                     <Plus className="h-4 w-4" />
@@ -601,35 +931,53 @@ export default function ProformasTab({
                 </div>
 
                 {draftItems.length > 0 && (
-                  <div className="border border-zinc-200 rounded-xl divide-y divide-zinc-100 text-xs">
-                    {draftItems.map((it, idx) => (
-                      <div key={idx} className="px-3 py-2 flex items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="font-semibold text-zinc-900 truncate">{it.nombre}</p>
-                          <p className="text-[11px] text-zinc-500 font-mono">
-                            {it.cantidad} × ${parseFloat(it.precio).toFixed(2)} · IVA {it.iva}%
-                          </p>
+                  <div className="border border-zinc-200 rounded-xl divide-y divide-zinc-100 text-xs overflow-hidden">
+                    {draftItems.map((it, idx) => {
+                      const lineTotal =
+                        (parseFloat(it.cantidad) || 0) *
+                        (parseFloat(it.precio) || 0) *
+                        (1 + (parseFloat(it.iva) || 0) / 100);
+                      return (
+                        <div key={idx} className="px-3 py-2 flex items-center justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <p className="font-semibold text-zinc-900 truncate">{it.nombre}</p>
+                            <p className="text-[11px] text-zinc-500 font-mono tabular-nums">
+                              {it.cantidad} × ${parseFloat(it.precio).toFixed(2)} · IVA {it.iva}%
+                            </p>
+                          </div>
+                          <span className="font-mono font-bold text-zinc-900 tabular-nums shrink-0">
+                            ${lineTotal.toFixed(2)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setDraftItems((prev) => prev.filter((_, i) => i !== idx))}
+                            className="text-zinc-400 hover:text-rose-600 p-1 cursor-pointer shrink-0"
+                            title="Quitar ítem"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => setDraftItems((prev) => prev.filter((_, i) => i !== idx))}
-                          className="text-rose-600 p-1 cursor-pointer"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                      );
+                    })}
+                    <div className="px-3 py-2.5 bg-zinc-50 space-y-1">
+                      <div className="flex items-center justify-between text-[11px] text-zinc-500 tabular-nums">
+                        <span>Subtotal / IVA</span>
+                        <span className="font-mono font-semibold text-zinc-700">
+                          ${draftTotals.sub.toFixed(2)} + ${draftTotals.tax.toFixed(2)}
+                        </span>
                       </div>
-                    ))}
-                    <div className="px-3 py-2.5 bg-zinc-50 flex items-center justify-between font-bold text-zinc-950">
-                      <span>Total cotizado:</span>
-                      <span className="font-mono text-emerald-700 text-sm tabular-nums">
-                        ${draftTotals.total.toFixed(2)}
-                      </span>
+                      <div className="flex items-center justify-between font-bold text-zinc-950">
+                        <span>Total cotizado</span>
+                        <span className="font-mono text-emerald-700 text-sm tabular-nums">
+                          ${draftTotals.total.toFixed(2)}
+                        </span>
+                      </div>
                     </div>
                   </div>
                 )}
               </div>
 
-              {/* Validez y notas */}
+              {/* 3. Validez y notas */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 border-t border-zinc-200 pt-4">
                 <div>
                   <label className="block text-[11px] font-semibold text-zinc-600 mb-1">Validez (días)</label>
@@ -638,7 +986,7 @@ export default function ProformasTab({
                     min="1"
                     value={validezDias}
                     onChange={(e) => setValidezDias(e.target.value)}
-                    className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-xs font-mono"
+                    className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs font-mono focus:outline-none focus:border-zinc-950"
                   />
                 </div>
                 <div className="sm:col-span-2">
@@ -648,7 +996,7 @@ export default function ProformasTab({
                     placeholder="Condiciones de pago, tiempo de entrega..."
                     value={observaciones}
                     onChange={(e) => setObservaciones(e.target.value)}
-                    className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-xs"
+                    className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs focus:outline-none focus:border-zinc-950"
                   />
                 </div>
               </div>
@@ -657,7 +1005,7 @@ export default function ProformasTab({
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
-                  className="px-4 py-2 rounded-xl border border-zinc-300 bg-white text-xs font-semibold text-zinc-700 cursor-pointer"
+                  className="px-4 py-2 rounded-xl border border-zinc-300 bg-white hover:bg-zinc-50 text-xs font-semibold text-zinc-700 cursor-pointer"
                 >
                   Cancelar
                 </button>
