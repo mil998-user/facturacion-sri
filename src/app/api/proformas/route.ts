@@ -58,6 +58,12 @@ export async function GET(request: Request) {
     if (!issuer) {
       return NextResponse.json({ error: "Emisor no encontrado." }, { status: 404 });
     }
+    if (issuer.status === "SUSPENDED") {
+      return NextResponse.json(
+        { error: "Tu cuenta se encuentra suspendida. Comunícate con soporte para reactivar el servicio." },
+        { status: 403 }
+      );
+    }
 
     const proformas = await db.proforma.findMany({
       where: { issuerId: issuer.id },
@@ -88,6 +94,12 @@ export async function POST(request: Request) {
     const issuer = await resolveIssuer(request);
     if (!issuer) {
       return NextResponse.json({ error: "Emisor no encontrado." }, { status: 404 });
+    }
+    if (issuer.status === "SUSPENDED") {
+      return NextResponse.json(
+        { error: "Tu cuenta se encuentra suspendida. Comunícate con soporte para reactivar el servicio." },
+        { status: 403 }
+      );
     }
 
     const body = await request.json();
@@ -178,6 +190,12 @@ export async function PATCH(request: Request) {
     if (!issuer) {
       return NextResponse.json({ error: "Emisor no encontrado." }, { status: 404 });
     }
+    if (issuer.status === "SUSPENDED") {
+      return NextResponse.json(
+        { error: "Tu cuenta se encuentra suspendida. Comunícate con soporte para reactivar el servicio." },
+        { status: 403 }
+      );
+    }
 
     const body = await request.json();
     const id = parseInt(String(body?.id || ""), 10);
@@ -209,6 +227,12 @@ export async function DELETE(request: Request) {
     const issuer = await resolveIssuer(request);
     if (!issuer) {
       return NextResponse.json({ error: "Emisor no encontrado." }, { status: 404 });
+    }
+    if (issuer.status === "SUSPENDED") {
+      return NextResponse.json(
+        { error: "Tu cuenta se encuentra suspendida. Comunícate con soporte para reactivar el servicio." },
+        { status: 403 }
+      );
     }
 
     const { searchParams } = new URL(request.url);

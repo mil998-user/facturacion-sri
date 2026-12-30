@@ -225,6 +225,15 @@ export async function POST(request: Request) {
 
       const issuerCheck = issuer ? verifyPassword(password, issuer.password) : { valid: false, needsRehash: false };
       if (issuer && issuerCheck.valid) {
+        if (issuer.status === "SUSPENDED") {
+          return NextResponse.json(
+            {
+              error:
+                "Tu cuenta se encuentra suspendida por el administrador o por falta de pago. Comunícate con soporte para reactivar el servicio.",
+            },
+            { status: 403 }
+          );
+        }
         if (issuerCheck.needsRehash) {
           await db.issuer.update({
             where: { id: issuer.id },
@@ -257,6 +266,15 @@ export async function POST(request: Request) {
       });
 
       if (emissionPoint) {
+        if (emissionPoint.issuer?.status === "SUSPENDED") {
+          return NextResponse.json(
+            {
+              error:
+                "La cuenta de la empresa se encuentra suspendida por el administrador o por falta de pago. Comunícate con soporte.",
+            },
+            { status: 403 }
+          );
+        }
         if (!emissionPoint.activo) {
           return NextResponse.json({ error: "Este punto de emisión se encuentra inactivo o deshabilitado." }, { status: 403 });
         }

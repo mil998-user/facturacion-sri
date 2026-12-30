@@ -53,6 +53,32 @@ export async function POST(request: Request) {
     }
     const issuer = auth.issuer;
 
+    if (issuer.status === "SUSPENDED") {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "La cuenta de la empresa se encuentra suspendida por el administrador o por falta de pago.",
+          code: "ACCOUNT_SUSPENDED",
+        },
+        { status: 403 }
+      );
+    }
+
+    if (issuer.planType !== "PAY_PER_INVOICE" && issuer.subscriptionEnds) {
+      const end = new Date(issuer.subscriptionEnds);
+      end.setHours(23, 59, 59, 999);
+      if (!isNaN(end.getTime()) && end < new Date()) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "El plan de la empresa ha expirado por falta de pago o vigencia vencida.",
+            code: "PLAN_EXPIRED",
+          },
+          { status: 403 }
+        );
+      }
+    }
+
     if (!issuer.firmaElectronica || !issuer.codigoSri) {
       return NextResponse.json(
         {

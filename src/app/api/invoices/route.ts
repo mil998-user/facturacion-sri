@@ -303,20 +303,34 @@ export async function POST(request: Request) {
     const sysConfig = await db.systemConfig.findFirst();
     const pricePerInvoice = sysConfig?.pricePerInvoice ?? 0.10;
 
+    // Helper: la fecha de vigencia cubre todo el día indicado hasta las 23:59:59
+    const isSubscriptionExpired = (endsAt: Date | string | null | undefined) => {
+      if (!endsAt) return false;
+      const end = new Date(endsAt);
+      if (isNaN(end.getTime())) return false;
+      end.setHours(23, 59, 59, 999);
+      return end < new Date();
+    };
+
     if (issuer.planType === "MONTHLY" || issuer.planType === "UNLIMITED") {
-      if (new Date(issuer.subscriptionEnds) < new Date()) {
+      if (isSubscriptionExpired(issuer.subscriptionEnds)) {
         return NextResponse.json({
-          error: "Su plan ha expirado. Por favor, renueve su plan o adquiera un nuevo paquete para seguir facturando.",
+          error: "Su plan ha expirado por fecha de vigencia. Por favor, renueve su plan para seguir facturando.",
         }, { status: 403 });
       }
     } else if (issuer.planType === "PACKAGE" || issuer.planType === "PACKAGE_200") {
-      if ((issuer.invoiceCredits ?? 0) < 1) {
+      if (isSubscriptionExpired(issuer.subscriptionEnds)) {
+        return NextResponse.json({
+          error: "Su plan por paquete ha expirado por falta de pago o vigencia vencida. Renueve su plan para seguir facturando.",
+        }, { status: 403 });
+      }
+      if (!issuer.unlimitedInvoices && (issuer.invoiceCredits ?? 0) < 1) {
         return NextResponse.json({
           error: "Ha consumido todas las facturas de su paquete. Adquiera un nuevo paquete o recargue saldo para continuar.",
         }, { status: 403 });
       }
     } else if (issuer.planType === "ANNUAL_SIGNATURE") {
-      if (new Date(issuer.subscriptionEnds) < new Date()) {
+      if (isSubscriptionExpired(issuer.subscriptionEnds)) {
         return NextResponse.json({
           error: "Su año de facturación incluido con la Firma Electrónica ha expirado. Renueve su plan para continuar.",
         }, { status: 403 });

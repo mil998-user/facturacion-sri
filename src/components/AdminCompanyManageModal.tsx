@@ -89,6 +89,7 @@ export default function AdminCompanyManageModal({
   const [selectedPlanKey, setSelectedPlanKey] = useState<string>("");
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [balanceInput, setBalanceInput] = useState("");
   const [creditsInput, setCreditsInput] = useState("");
@@ -97,6 +98,7 @@ export default function AdminCompanyManageModal({
   useEffect(() => {
     if (!company) return;
     setFeedback(null);
+    setErrorMsg(null);
     setBalanceInput("");
     setCreditsInput("");
     setDateInput(company.subscriptionEnds ? String(company.subscriptionEnds).split("T")[0] : "");
@@ -135,9 +137,12 @@ export default function AdminCompanyManageModal({
   const runAction = async (fields: Record<string, any>, successMsg: string) => {
     setSaving(true);
     setFeedback(null);
+    setErrorMsg(null);
     try {
       await onUpdateCompany(company.id, fields);
       setFeedback(successMsg);
+    } catch (err: any) {
+      setErrorMsg(err?.message || "No se pudo aplicar el cambio. Revisa tu sesión de administrador.");
     } finally {
       setSaving(false);
     }
@@ -183,6 +188,22 @@ export default function AdminCompanyManageModal({
     setCreditsInput("");
   };
 
+  const handleSetExactCredits = async (exactVal: number) => {
+    if (isNaN(exactVal) || exactVal < 0) return;
+    await runAction(
+      { invoiceCredits: exactVal },
+      `Cupo de facturas fijado exactamente en ${exactVal}.`
+    );
+    setCreditsInput("");
+  };
+
+  const isExpiredByDate = (() => {
+    if (!company.subscriptionEnds || company.planType === "PAY_PER_INVOICE") return false;
+    const end = new Date(company.subscriptionEnds);
+    end.setHours(23, 59, 59, 999);
+    return end < new Date();
+  })();
+
   const handleExtendDays = async (days: number) => {
     const currentEnd = company.subscriptionEnds ? new Date(company.subscriptionEnds) : new Date();
     const base = currentEnd > new Date() ? currentEnd : new Date();
@@ -227,12 +248,23 @@ export default function AdminCompanyManageModal({
             <button
               type="button"
               disabled={saving}
-              onClick={() =>
+              onClick={() => {
+                const isSuspending = company.status === "ACTIVE";
+                if (
+                  isSuspending &&
+                  !window.confirm(
+                    `¿Suspender la cuenta de ${company.nombreEmpresa}?\n\nLa empresa no podrá iniciar sesión ni emitir facturas hasta que vuelvas a habilitarla.`
+                  )
+                ) {
+                  return;
+                }
                 runAction(
-                  { status: company.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE" },
-                  company.status === "ACTIVE" ? "Empresa suspendida." : "Empresa habilitada nuevamente."
-                )
-              }
+                  { status: isSuspending ? "SUSPENDED" : "ACTIVE" },
+                  isSuspending
+                    ? "Empresa suspendida. El acceso y la facturación quedaron bloqueados."
+                    : "Empresa habilitada nuevamente."
+                );
+              }}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
                 company.status === "ACTIVE"
                   ? "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
@@ -266,6 +298,12 @@ export default function AdminCompanyManageModal({
             <div className="flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs font-medium text-emerald-900">
               <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0" />
               <span>{feedback}</span>
+            </div>
+          )}
+          {errorMsg && (
+            <div className="flex items-center gap-2 rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-medium text-rose-900">
+              <ShieldAlert className="h-4 w-4 text-rose-600 shrink-0" />
+              <span>{errorMsg}</span>
             </div>
           )}
 
@@ -312,10 +350,18 @@ export default function AdminCompanyManageModal({
               <span className="text-xs font-bold text-zinc-950 block mt-1">{formattedExpiry}</span>
               <span
                 className={`text-[10px] font-semibold ${
-                  company.status === "ACTIVE" ? "text-emerald-700" : "text-rose-600"
+                  company.status !== "ACTIVE"
+                    ? "text-rose-600"
+                    : isExpiredByDate
+                    ? "text-amber-600"
+                    : "text-emerald-700"
                 }`}
               >
-                {company.status === "ACTIVE" ? "Servicio Activo" : "Suspendido"}
+                {company.status !== "ACTIVE"
+                  ? "Suspendido"
+                  : isExpiredByDate
+                  ? "Plan Vencido"
+                  : "Servicio Activo"}
               </span>
             </div>
           </div>
@@ -445,10 +491,12 @@ export default function AdminCompanyManageModal({
 
             {/* Cupo de Facturas (Paquetes / Firma Anual) */}
             <div className="rounded-xl border border-zinc-200 p-4 space-y-3">
-              <h4 className="text-xs font-bold text-zinc-900 flex items-center gap-1.5">
-                <Layers className="h-3.5 w-3.5 text-emerald-700" />
-                Sumar / Ajustar Cupo de Facturas
-              </h4>
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-xs font-bold text-zinc-900 flex items-center gap-1.5">
+                  <Layers className="h-3.5 w-3.5 text-emerald-700" />
+                  Cupo de Facturas (Manual o Sumar)
+                </h4>
+              </div>
               <div className="flex flex-wrap gap-1.5">
                 {[50, 100, 200, 500].map((qty) => (
                   <button
@@ -462,24 +510,37 @@ export default function AdminCompanyManageModal({
                   </button>
                 ))}
               </div>
-              <div className="flex gap-2">
+              <div className="flex gap-1.5">
                 <input
                   type="number"
                   step="1"
-                  placeholder="Ej. 200 o -10"
+                  placeholder="Ej. 200, 0 o -10"
                   value={creditsInput}
                   onChange={(e) => setCreditsInput(e.target.value)}
-                  className="flex-1 rounded-lg border border-zinc-300 px-2.5 py-1.5 text-xs font-mono text-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-900"
+                  className="flex-1 min-w-0 rounded-lg border border-zinc-300 px-2.5 py-1.5 text-xs font-mono text-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-900"
                 />
                 <button
                   type="button"
-                  disabled={saving || !creditsInput}
+                  disabled={saving || creditsInput === "" || parseInt(creditsInput, 10) < 0}
+                  onClick={() => handleSetExactCredits(parseInt(creditsInput, 10))}
+                  className="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 disabled:bg-zinc-300 text-white text-xs font-semibold cursor-pointer shrink-0"
+                  title="Reemplazar el cupo actual por este número exacto"
+                >
+                  Fijar
+                </button>
+                <button
+                  type="button"
+                  disabled={saving || creditsInput === "" || parseInt(creditsInput, 10) === 0}
                   onClick={() => handleAdjustCredits(parseInt(creditsInput, 10))}
-                  className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:bg-zinc-300 text-white text-xs font-semibold cursor-pointer"
+                  className="px-2.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:bg-zinc-300 text-white text-xs font-semibold cursor-pointer shrink-0"
+                  title="Sumar (o restar si es negativo) al cupo actual"
                 >
                   Sumar
                 </button>
               </div>
+              <p className="text-[10px] text-zinc-500">
+                Usa <strong>Fijar</strong> para colocar el número exacto (ej. <code>200</code> o <code>0</code>) o <strong>Sumar</strong> para agregar/restar.
+              </p>
             </div>
           </div>
 

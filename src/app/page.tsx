@@ -1716,7 +1716,7 @@ export default function Home() {
         setEditingCompany(result.data.company);
       }
     } else {
-      alert(result.error || "Error al actualizar membresía.");
+      throw new Error(result.error || "Error al actualizar membresía.");
     }
   };
 
@@ -1783,26 +1783,50 @@ export default function Home() {
     reader.readAsDataURL(file);
   };
 
-  // --- DETERMINAR ESTADO DE SUSPENSIÓN ---
+  // --- DETERMINAR ESTADO DE SUSPENSIÓN / VENCIMIENTO ---
   const activePricePerInvoice = systemConfig?.pricePerInvoice ?? 0.10;
-  const isSuspended = issuer && (
-    issuer.status === "SUSPENDED" ||
-    (issuer.planType === "MONTHLY" && new Date(issuer.subscriptionEnds) < new Date()) ||
-    (issuer.planType === "PAY_PER_INVOICE" && issuer.balance < activePricePerInvoice)
+  const isDateExpired = (endsAt?: string | null) => {
+    if (!endsAt) return false;
+    const end = new Date(endsAt);
+    if (isNaN(end.getTime())) return false;
+    end.setHours(23, 59, 59, 999);
+    return end < new Date();
+  };
+
+  const isManuallySuspended = Boolean(!isAdminLoggedIn && issuer && issuer.status === "SUSPENDED");
+  const isPlanExpiredByDate = Boolean(
+    !isAdminLoggedIn &&
+      issuer &&
+      issuer.planType !== "PAY_PER_INVOICE" &&
+      isDateExpired(issuer.subscriptionEnds)
   );
+  const isOutOfQuota = Boolean(
+    !isAdminLoggedIn &&
+      issuer &&
+      ((issuer.planType === "PAY_PER_INVOICE" && (issuer.balance || 0) < activePricePerInvoice) ||
+        ((issuer.planType === "PACKAGE" ||
+          issuer.planType === "PACKAGE_200" ||
+          issuer.planType === "ANNUAL_SIGNATURE") &&
+          !issuer.unlimitedInvoices &&
+          (issuer.invoiceCredits ?? 0) < 1))
+  );
+
+  const isSuspended = Boolean(isManuallySuspended || isPlanExpiredByDate || isOutOfQuota);
 
   const getSuspensionReason = () => {
     if (!issuer) return "";
     if (issuer.status === "SUSPENDED") {
-      return "Su cuenta se encuentra inhabilitada administrativamente por el supervisor.";
+      return "Tu cuenta se encuentra suspendida por el administrador o por falta de pago. Comunícate con soporte para reactivar el servicio.";
     }
-    if (issuer.planType === "MONTHLY") {
+    if (isPlanExpiredByDate) {
       const d = new Date(issuer.subscriptionEnds);
-      const monthlyFee = systemConfig?.monthlyPlanFee ?? issuer.monthlyFee ?? 15.0;
-      return `Su suscripción mensual de $${monthlyFee.toFixed(2)} expiró el ${d.getDate()}/${d.getMonth()+1}/${d.getFullYear()}. Por favor realice el pago para re-activarla.`;
+      return `Tu plan (${issuer.planName || issuer.planType}) venció el ${d.toLocaleDateString("es-EC")}. Renueva tu suscripción para seguir emitiendo comprobantes al SRI.`;
     }
-    if (issuer.planType === "PAY_PER_INVOICE") {
-      return `Su billetera recargable tiene saldo insuficiente ($${issuer.balance.toFixed(2)} de saldo actual, mínimo requerido $${activePricePerInvoice.toFixed(2)} por factura). Cargue saldo para seguir facturando.`;
+    if (issuer.planType === "PAY_PER_INVOICE" && (issuer.balance || 0) < activePricePerInvoice) {
+      return `Tu billetera tiene saldo insuficiente ($${(issuer.balance || 0).toFixed(2)}, mínimo $${activePricePerInvoice.toFixed(2)} por factura). Recarga saldo para seguir facturando.`;
+    }
+    if (isOutOfQuota) {
+      return "Has agotado el cupo de facturas disponible en tu plan actual. Adquiere un nuevo paquete o renueva para continuar emitiendo.";
     }
     return "";
   };
@@ -4125,7 +4149,76 @@ export default function Home() {
 
         {/* TABS VIEWPORT */}
         <div className="flex-1 overflow-y-auto overflow-x-hidden px-3.5 pt-4 pb-24 md:p-8">
-          
+          {/* BLOQUEO TOTAL SI LA CUENTA ESTÁ SUSPENDIDA ADMINISTRATIVAMENTE */}
+          {isManuallySuspended && activeTab !== "plans_signature" ? (
+            <div className="max-w-xl mx-auto my-10 bg-white border border-rose-200 rounded-2xl shadow-sm p-6 sm:p-8 text-center space-y-5">
+              <div className="h-14 w-14 mx-auto rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600">
+                <AlertTriangle className="h-7 w-7" />
+              </div>
+              <div className="space-y-1.5">
+                <span className="inline-block text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700">
+                  Servicio Suspendido
+                </span>
+                <h2 className="text-lg font-black text-zinc-950">
+                  Tu cuenta se encuentra suspendida
+                </h2>
+                <p className="text-xs text-zinc-600 leading-relaxed">
+                  {getSuspensionReason()}
+                </p>
+              </div>
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-2">
+                {systemConfig?.adminWhatsapp && (
+                  <a
+                    href={`https://wa.me/${String(systemConfig.adminWhatsapp).replace(/\D/g, "")}?text=${encodeURIComponent(
+                      `Hola, necesito reactivar mi cuenta de ${issuer?.nombreEmpresa || ""} (RUC ${issuer?.ruc || ""}).`
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition"
+                  >
+                    Contactar Soporte WhatsApp
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("plans_signature")}
+                  className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white text-xs font-bold transition cursor-pointer"
+                >
+                  Ver Planes y Reportar Pago
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-700 text-xs font-semibold transition cursor-pointer"
+                >
+                  Cerrar Sesión
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              {/* BANNER DE AVISO POR PLAN VENCIDO O CUPO AGOTADO */}
+              {!isManuallySuspended && isSuspended && activeTab !== "plans_signature" && (
+                <div className="mb-5 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start gap-2.5">
+                    <AlertTriangle className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
+                    <div className="text-xs text-amber-950">
+                      <p className="font-bold">
+                        {isPlanExpiredByDate ? "Plan vencido — Emisión bloqueada" : "Cupo o saldo agotado"}
+                      </p>
+                      <p className="text-amber-800 mt-0.5">{getSuspensionReason()}</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("plans_signature")}
+                    className="px-3.5 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white text-xs font-bold shrink-0 cursor-pointer"
+                  >
+                    Renovar / Recargar
+                  </button>
+                </div>
+              )}
+
           {/* TAB: DASHBOARD */}
           {activeTab === "dashboard" && (
             <DashboardTab
@@ -6805,11 +6898,18 @@ export default function Home() {
                                 )}
                               </td>
                               <td className="px-4 py-3 text-center">
-                                <span className={`text-[9px] font-black uppercase rounded-full px-2 py-0.5 border ${
-                                  c.status === "ACTIVE" ? "bg-green-50 border-green-200 text-green-700" : "bg-red-50 border-red-200 text-red-700"
-                                }`}>
-                                  {c.status}
-                                </span>
+                                <div className="flex flex-col items-center gap-1">
+                                  <span className={`text-[9px] font-black uppercase rounded-full px-2 py-0.5 border ${
+                                    c.status === "ACTIVE" ? "bg-green-50 border-green-200 text-green-700" : "bg-red-50 border-red-200 text-red-700"
+                                  }`}>
+                                    {c.status === "ACTIVE" ? "ACTIVO" : "SUSPENDIDO"}
+                                  </span>
+                                  {c.status === "ACTIVE" && c.planType !== "PAY_PER_INVOICE" && isDateExpired(c.subscriptionEnds) && (
+                                    <span className="text-[9px] font-black uppercase rounded-full px-2 py-0.5 border bg-amber-50 border-amber-300 text-amber-800">
+                                      VENCIDO
+                                    </span>
+                                  )}
+                                </div>
                               </td>
                               <td className="px-4 py-3 text-right">
                                 <div className="flex items-center justify-end space-x-2">
@@ -8900,6 +9000,8 @@ curl -X GET "${originUrl}/api/v1/emission-points" \\
           )}
 
 
+            </>
+          )}
         </div>
 
         {/* BARRA DE NAVEGACIÓN INFERIOR MÓVIL TIPO APP */}

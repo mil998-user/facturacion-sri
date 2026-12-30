@@ -132,6 +132,13 @@ export async function POST(request: Request) {
         ? await db.issuer.findUnique({ where: { id: parseInt(issuerIdHeader, 10) } })
         : await db.issuer.findFirst({ orderBy: { id: "asc" } });
 
+      if (issuer?.status === "SUSPENDED") {
+        return NextResponse.json(
+          { error: "Tu cuenta se encuentra suspendida. Comunícate con soporte para reactivar el servicio." },
+          { status: 403 }
+        );
+      }
+
       if (!issuer?.firmaElectronica || !issuer?.codigoSri) {
         return NextResponse.json(
           {
